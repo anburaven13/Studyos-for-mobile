@@ -1,7 +1,22 @@
 {
   "name": "studyos",
+  "functions": {
+    "api/index.ts": {
+      "maxDuration": 60
+    }
+  },
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index.ts" },
     { "source": "/(.*)", "destination": "/index.html" }
+  ],
+  "crons": [
+    {
+      "path": "/api/cron/routines",
+      "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/cron/cleanup-media",
+      "schedule": "0 1 * * *"
+    }
   ]
 }

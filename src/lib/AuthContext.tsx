@@ -57,13 +57,41 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [requires2FA, setRequires2FA] = useState(false);
 
   const syncUser = async (authToken: string): Promise<{user: User, requires2FA: boolean}> => {
-    const res = await fetch('/api/user/me', {
+    let res = await fetch('/api/user/me', {
       headers: { 'Authorization': `Bearer ${authToken}` }
     });
-    const data = await res.json();
+    let data = await res.json();
     if (!res.ok) {
+      if (res.status === 401 && (data.error === 'token_expired' || data.code === 'auth/id-token-expired')) {
+        // Attempt immediate token refresh
+        if (auth.currentUser) {
+          try {
+            const freshToken = await auth.currentUser.getIdToken(true);
+            setToken(freshToken);
+            localStorage.setItem('token', freshToken);
+            res = await fetch('/api/user/me', {
+              headers: { 'Authorization': `Bearer ${freshToken}` }
+            });
+            data = await res.json();
+            if (res.ok) {
+              setRequires2FA(data.requires2FA);
+              if (!data.requires2FA && data.user) {
+                const fullUser = { ...data.user, uid: auth.currentUser?.uid };
+                setUser(fullUser);
+                try {
+                  localStorage.setItem(CACHED_USER_KEY, JSON.stringify(fullUser));
+                } catch (e) {}
+              }
+              return data;
+            }
+          } catch (e) {
+            console.error('Failed to force refresh token during sync:', e);
+          }
+        }
+      }
       const error: any = new Error(data.error || 'Failed to sync user');
       error.status = res.status;
+      error.code = data.code;
       throw error;
     }
     
@@ -97,14 +125,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           await syncUser(authToken);
         } catch (error: any) {
           console.error('Error syncing user:', error);
-          // Only wipe session if the token was explicitly invalid / unauthorized (401/403)
-          if (error?.status === 401 || error?.status === 403) {
+          // Only wipe session if explicitly unauthorized and not an expired token that is still refreshing
+          if ((error?.status === 401 || error?.status === 403) && error?.code !== 'auth/id-token-expired') {
             setUser(null);
             setToken(null);
             localStorage.removeItem('token');
             localStorage.removeItem(CACHED_USER_KEY);
           } else {
-            // Keep existing cached session on network hiccups / database cold start
+            // Keep existing cached session on network hiccups / database cold start / token refresh window
             try {
               const cached = localStorage.getItem(CACHED_USER_KEY);
               if (cached) setUser(JSON.parse(cached));

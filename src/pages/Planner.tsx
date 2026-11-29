@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Play, Pause, RotateCcw, Plus, X, Trash, Calendar, ChevronLeft, ChevronRight, Clock, Sparkles } from 'lucide-react';
 import { PlannerSkeleton } from '../components/skeletons/PageSkeletons';
+import { apiFetch } from '../lib/apiClient';
 
 const getLocalDateStr = (d = new Date()) => {
   const year = d.getFullYear();
@@ -31,9 +32,7 @@ export default function Planner() {
       return;
     }
     try {
-      const res = await fetch(`/api/planner/merged?date=${date}`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      const res = await apiFetch(`/api/planner/merged?date=${date}`);
       if (res.ok) {
         const raw = await res.json();
         const data = Array.isArray(raw) ? raw : (Array.isArray(raw?.data) ? raw.data : []);
@@ -106,11 +105,10 @@ export default function Planner() {
     if (!token) return;
 
     try {
-      const res = await fetch('/api/planner', {
+      const res = await apiFetch('/api/planner', {
         method: 'POST',
         headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}` 
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({ 
           name: newEventName, 
@@ -139,12 +137,9 @@ export default function Planner() {
   };
 
   const deleteEvent = async (id: string | number) => {
-    const token = localStorage.getItem('token');
-    if (!token) return;
     try {
-      await fetch(`/api/planner/${id}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
+      await apiFetch(`/api/planner/${id}`, {
+        method: 'DELETE'
       });
       setEvents(events.filter(ev => String(ev.id) !== String(id)));
     } catch (e) {

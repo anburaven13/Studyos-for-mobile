@@ -3,6 +3,7 @@ import { Plus, Check, Circle, Sparkles, Loader2, X, Trash } from 'lucide-react';
 import { simulateAiResponse } from '../lib/aiService';
 import { Helmet } from 'react-helmet-async';
 import { HomeworkSkeleton } from '../components/skeletons/PageSkeletons';
+import { apiFetch } from '../lib/apiClient';
 
 type Task = {
   id: string;
@@ -29,9 +30,7 @@ export default function Homework() {
       return;
     }
     try {
-      const res = await fetch('/api/homework', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      const res = await apiFetch('/api/homework');
       if (res.ok) {
         const raw = await res.json();
         const data = Array.isArray(raw) ? raw : (Array.isArray(raw?.data) ? raw.data : []);
@@ -54,14 +53,11 @@ export default function Homework() {
 
     setTasks(tasks.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
 
-    const token = localStorage.getItem('token');
-    if (!token) return;
     try {
-      await fetch(`/api/homework/${id}/toggle`, {
+      await apiFetch(`/api/homework/${id}/toggle`, {
         method: 'PUT',
         headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}` 
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({ completed: !task.completed })
       });
@@ -71,12 +67,9 @@ export default function Homework() {
   };
 
   const deleteTask = async (id: string) => {
-    const token = localStorage.getItem('token');
-    if (!token) return;
     try {
-      await fetch(`/api/homework/${id}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
+      await apiFetch(`/api/homework/${id}`, {
+        method: 'DELETE'
       });
       setTasks(tasks.filter(t => t.id !== id));
     } catch (e) {
@@ -86,15 +79,11 @@ export default function Homework() {
 
   const handleAddTask = async (e: React.FormEvent) => {
     e.preventDefault();
-    const token = localStorage.getItem('token');
-    if (!token) return;
-
     try {
-      const res = await fetch('/api/homework', {
+      const res = await apiFetch('/api/homework', {
         method: 'POST',
         headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}` 
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({ title: newTaskTitle, subject: newTaskSubject, due_date: newTaskDate })
       });

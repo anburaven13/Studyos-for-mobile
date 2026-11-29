@@ -3,6 +3,7 @@ import { BookOpen, Calendar, Clock, FileText, CheckCircle2, BarChart2, Loader2 }
 import { TextEffect } from '@/components/motion-primitives/text-effect';
 import { DashboardSkeleton } from '../components/skeletons/PageSkeletons';
 import { AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts';
+import { apiFetch } from '../lib/apiClient';
 
 interface Task {
   id: string;
@@ -99,10 +100,10 @@ export default function Dashboard() {
       
       try {
         const [examsRes, homeworkRes, plannerRes, analyticsRes] = await Promise.all([
-          fetch('/api/exams', { headers: { 'Authorization': `Bearer ${token}` } }),
-          fetch('/api/homework', { headers: { 'Authorization': `Bearer ${token}` } }),
-          fetch('/api/planner/merged', { headers: { 'Authorization': `Bearer ${token}` } }),
-          fetch('/api/analytics', { headers: { 'Authorization': `Bearer ${token}` } })
+          apiFetch('/api/exams'),
+          apiFetch('/api/homework'),
+          apiFetch('/api/planner/merged'),
+          apiFetch('/api/analytics')
         ]);
 
         const examsRaw = examsRes.ok ? await examsRes.json() : [];

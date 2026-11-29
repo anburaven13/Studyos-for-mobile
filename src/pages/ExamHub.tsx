@@ -3,6 +3,7 @@ import { Target, TrendingUp, Plus, X, Trash, Upload, Loader2, Sparkles } from 'l
 import { cn } from '../lib/utils';
 import { compressImageForOcr } from '../lib/aiService';
 import { ExamHubSkeleton } from '../components/skeletons/PageSkeletons';
+import { apiFetch } from '../lib/apiClient';
 
 export default function ExamHub() {
   const [timeLeft, setTimeLeft] = useState({ days: 0, hours: 0, minutes: 0 });
@@ -20,9 +21,7 @@ export default function ExamHub() {
       return;
     }
     try {
-      const res = await fetch('/api/exams', {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
+      const res = await apiFetch('/api/exams');
       if (res.ok) {
         const raw = await res.json();
         const data = Array.isArray(raw) ? raw : (Array.isArray(raw?.data) ? raw.data : []);
@@ -73,12 +72,9 @@ export default function ExamHub() {
   }, [subjects]);
 
   const deleteExam = async (id: string) => {
-    const token = localStorage.getItem('token');
-    if (!token) return;
     try {
-      await fetch(`/api/exams/${id}`, {
-        method: 'DELETE',
-        headers: { 'Authorization': `Bearer ${token}` }
+      await apiFetch(`/api/exams/${id}`, {
+        method: 'DELETE'
       });
       setSubjects(subjects.filter(sub => sub.id !== id));
     } catch (e) {
@@ -91,14 +87,11 @@ export default function ExamHub() {
     newSubjects[index].confidence = value;
     setSubjects(newSubjects);
 
-    const token = localStorage.getItem('token');
-    if (!token) return;
     try {
-      await fetch(`/api/exams/${subjects[index].id}`, {
+      await apiFetch(`/api/exams/${subjects[index].id}`, {
         method: 'PUT',
         headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}` 
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({ confidence: value })
       });
@@ -109,15 +102,11 @@ export default function ExamHub() {
 
   const handleAddExam = async (e: React.FormEvent) => {
     e.preventDefault();
-    const token = localStorage.getItem('token');
-    if (!token) return;
-
     try {
-      const res = await fetch('/api/exams', {
+      const res = await apiFetch('/api/exams', {
         method: 'POST',
         headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}` 
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({ name: newExamName, date: newExamDate, confidence: 50 })
       });
@@ -136,19 +125,15 @@ export default function ExamHub() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const token = localStorage.getItem('token');
-    if (!token) return;
-
     setIsExtracting(true);
 
     try {
       const base64String = await compressImageForOcr(file);
 
-      const res = await fetch('/api/exams/extract', {
+      const res = await apiFetch('/api/exams/extract', {
         method: 'POST',
         headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}` 
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({ imageBase64: base64String })
       });
@@ -158,11 +143,10 @@ export default function ExamHub() {
         // For each extracted exam, create it
         for (const exam of extractedExams) {
           if (exam.name && exam.date) {
-            await fetch('/api/exams', {
+            await apiFetch('/api/exams', {
               method: 'POST',
               headers: { 
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${token}` 
+                'Content-Type': 'application/json'
               },
               body: JSON.stringify({ name: exam.name, date: exam.date, confidence: 50 })
             });

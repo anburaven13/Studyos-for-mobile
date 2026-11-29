@@ -3,6 +3,7 @@ import { Calendar, CheckCircle2, Circle, Edit, Loader2, Sparkles, X, Wand2, File
 import { cn } from '../lib/utils';
 import { extractRoutineFromData } from '../lib/aiService';
 import { RoutinesSkeleton } from '../components/skeletons/PageSkeletons';
+import { apiFetch } from '../lib/apiClient';
 
 type Block = {
   id: string;
@@ -50,8 +51,8 @@ export default function Routines() {
       }
       try {
         const [schRes, progRes] = await Promise.all([
-          fetch('/api/routines', { headers: { 'Authorization': `Bearer ${token}` } }),
-          fetch(`/api/routines/progress?date=${todayStr}`, { headers: { 'Authorization': `Bearer ${token}` } })
+          apiFetch('/api/routines'),
+          apiFetch(`/api/routines/progress?date=${todayStr}`)
         ]);
         if (schRes.ok) {
           const rawSch = await schRes.json();
@@ -87,12 +88,10 @@ export default function Routines() {
     const newProgress = { ...progress, [blockId]: !progress[blockId] };
     setProgress(newProgress);
     
-    const token = localStorage.getItem('token');
-    if (!token) return;
     try {
-      await fetch('/api/routines/progress', {
+      await apiFetch('/api/routines/progress', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ date: todayStr, progress: newProgress })
       });
     } catch (e) {
@@ -112,19 +111,16 @@ export default function Routines() {
     setSchedule(sorted);
     setIsEditMode(false);
 
-    const token = localStorage.getItem('token');
-    if (!token) return;
     try {
-      await fetch('/api/routines', {
+      await apiFetch('/api/routines', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${token}` },
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ schedule: sorted })
       });
 
       // Sync routine school/class blocks to Planner timetable
-      await fetch('/api/routines/sync-planner', {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
+      await apiFetch('/api/routines/sync-planner', {
+        method: 'POST'
       });
     } catch (e) {
       console.error(e);
