@@ -20,6 +20,15 @@ import {
   buildTutorSystemPrompt,
   executeTutorToolCall,
 } from './tutorTools.js';
+import {
+  GROQ_MODELS_TO_TRY,
+  generateWithGoogleFallback,
+  resolveGroqApiKey,
+  runGroqTutorChat,
+  parseModelJson,
+  getAvailableModelsCatalog,
+  type GeminiFallbackOptions,
+} from './aiProvider.js';
 
 dotenv.config();
 
@@ -1855,65 +1864,13 @@ app.post('/api/study_sessions', authenticateToken, async (req: any, res: any) =>
 
 // --- AI Routes ---
 
-const modelsToTry = [
-  'gemini-2.5-flash',
-  'gemini-3.5-flash',
-  'gemini-3.1-flash-lite',
-  'gemini-3.6-flash',
-  'gemini-3.5-flash-lite',
-  'gemini-flash-latest'
-];
-
-async function generateWithGeminiFallback(options: {
-  systemInstruction?: string,
-  contents: any[],
-  tools?: any[],
-  responseMimeType?: string,
-  specificModel?: string
-}) {
-  let lastError;
-  const models = options.specificModel && options.specificModel !== 'auto' 
-    ? [options.specificModel, ...modelsToTry.filter(m => m !== options.specificModel)] 
-    : modelsToTry;
-
-  for (let i = 0; i < models.length; i++) {
-    const model = models[i];
-    try {
-      console.log(`Trying Gemini model: ${model}...`);
-      
-      const config: any = {
-        temperature: 0.3
-      };
-      
-      config.systemInstruction = options.systemInstruction;
-      config.tools = options.tools;
-      config.responseMimeType = options.responseMimeType;
-
-      // Allow primary model 28s to generate rich, detailed academic responses without being cut short.
-      // Fallback models get 15s each so alternative models can respond if primary fails.
-      const timeoutMs = (i === 0) ? 28000 : 15000;
-      const timeoutPromise = new Promise((_, reject) => 
-        setTimeout(() => reject(new Error(`Timeout: Model ${model} took longer than ${timeoutMs / 1000}s`)), timeoutMs)
-      );
-
-      const response: any = await Promise.race([
-        geminiAi.models.generateContent({
-          model: model,
-          contents: options.contents,
-          config: config
-        }),
-        timeoutPromise
-      ]);
-
-      console.log(`Success with ${model}`);
-      return response;
-    } catch (err: any) {
-      console.warn(`Model ${model} failed:`, err.message || err);
-      lastError = err;
-    }
-  }
-  throw lastError || new Error("All Gemini fallback models failed.");
+async function generateWithGeminiFallback(options: GeminiFallbackOptions) {
+  return generateWithGoogleFallback(geminiAi, options);
 }
+
+app.get('/api/ai/models', authenticateToken, (_req: any, res: any) => {
+  res.json(getAvailableModelsCatalog());
+});
 
 const aiVisionSchema = z.object({
   imageBase64: z.string().min(1)
@@ -2058,82 +2015,127 @@ app.post('/api/ai/chat', authenticateToken, aiLimiter, async (req: any, res: any
     }
 
     const tools = TUTOR_TOOL_DECLARATIONS;
-
-    let response = await generateWithGeminiFallback({
-      systemInstruction: fullSystemPrompt,
-      contents: apiMessages,
-      tools: tools,
-      specificModel: providerInfo?.model
-    });
-
-    const maxToolTurns = 8;
-    let turnCount = 0;
-    const executedTools: string[] = [];
-
-    while (turnCount < maxToolTurns) {
-      const functionCalls = response.functionCalls;
-      if (!functionCalls || functionCalls.length === 0) {
-        break;
-      }
-      turnCount++;
-
-      // Add the model's response to history
-      apiMessages.push({
-        role: "model",
-        parts: response.candidates?.[0]?.content?.parts || []
+    const executeToolForUser = (name: string, args: Record<string, unknown>) =>
+      executeTutorToolCall(name, args, {
+        sql,
+        userId: req.user.userId,
+        defaultRoutine,
       });
 
-      const functionResponses: any[] = [];
-      
-      for (const toolCall of functionCalls) {
-        executedTools.push(toolCall.name);
-        try {
-          const args = (toolCall.args && typeof toolCall.args === 'object'
-            ? toolCall.args
-            : {}) as Record<string, unknown>;
-          const toolResponse = await executeTutorToolCall(toolCall.name, args, {
-            sql,
-            userId: req.user.userId,
-            defaultRoutine,
-          });
-          functionResponses.push({
-            functionResponse: { name: toolCall.name, response: toolResponse }
-          });
-        } catch (e: any) {
-          console.error('Tool execution error:', e);
-          functionResponses.push({
-             functionResponse: { name: toolCall.name, response: { error: "Tool execution failed." } }
-          });
-        }
-      }
-      
-      apiMessages.push({
-          role: "user",
-          parts: functionResponses
-      });
-      
-      response = await generateWithGeminiFallback({
+    const runGoogleTutor = async (): Promise<string> => {
+      const googleMessages = apiMessages.map((m) => ({
+        role: m.role,
+        parts: Array.isArray(m.parts) ? [...m.parts] : m.parts,
+      }));
+
+      let response = await generateWithGeminiFallback({
         systemInstruction: fullSystemPrompt,
-        contents: apiMessages,
+        contents: googleMessages,
         tools: tools,
-        specificModel: providerInfo?.model
+        specificModel: providerInfo?.model,
       });
-    }
 
-    let finalAnswer = response.text?.trim();
-    if (!finalAnswer && response.candidates?.[0]?.content?.parts) {
-      finalAnswer = response.candidates[0].content.parts
-        .filter((p: any) => p.text)
-        .map((p: any) => p.text)
-        .join('\n')
-        .trim();
-    }
+      const maxToolTurns = 8;
+      let turnCount = 0;
+      const executedTools: string[] = [];
 
-    if (!finalAnswer) {
-      if (executedTools.length > 0) {
-        finalAnswer = `I have completed your request (${executedTools.join(', ')}). Your StudyOS data has been updated in your account.`;
-      } else {
-        finalAnswer = 'How can I assist you with your studies or schedule today?';
+      while (turnCount < maxToolTurns) {
+        const functionCalls = response.functionCalls;
+        if (!functionCalls || functionCalls.length === 0) {
+          break;
+        }
+        turnCount++;
+
+        googleMessages.push({
+          role: 'model',
+          parts: response.candidates?.[0]?.content?.parts || [],
+        });
+
+        const functionResponses: any[] = [];
+        for (const toolCall of functionCalls) {
+          executedTools.push(toolCall.name);
+          try {
+            const args = (toolCall.args && typeof toolCall.args === 'object'
+              ? toolCall.args
+              : {}) as Record<string, unknown>;
+            const toolResponse = await executeToolForUser(toolCall.name, args);
+            functionResponses.push({
+              functionResponse: { name: toolCall.name, response: toolResponse },
+            });
+          } catch (e: any) {
+            console.error('Tool execution error:', e);
+            functionResponses.push({
+              functionResponse: { name: toolCall.name, response: { error: 'Tool execution failed.' } },
+            });
+          }
+        }
+
+        googleMessages.push({
+          role: 'user',
+          parts: functionResponses,
+        });
+
+        response = await generateWithGeminiFallback({
+          systemInstruction: fullSystemPrompt,
+          contents: googleMessages,
+          tools: tools,
+          specificModel: providerInfo?.model,
+        });
+      }
+
+      let finalAnswer = response.text?.trim();
+      if (!finalAnswer && response.candidates?.[0]?.content?.parts) {
+        finalAnswer = response.candidates[0].content.parts
+          .filter((p: any) => p.text)
+          .map((p: any) => p.text)
+          .join('\n')
+          .trim();
+      }
+
+      if (!finalAnswer) {
+        if (executedTools.length > 0) {
+          return `I have completed your request (${executedTools.join(', ')}). Your StudyOS data has been updated in your account.`;
+        }
+        return 'How can I assist you with your studies or schedule today?';
+      }
+      return finalAnswer;
+    };
+
+    const groqApiKey = resolveGroqApiKey(providerInfo?.provider === 'groq' ? providerInfo?.apiKey : undefined);
+    const runGroqTutor = async (): Promise<string> => {
+      if (!groqApiKey) {
+        throw new Error('GROQ_API_KEY is not configured');
+      }
+      const { result } = await runGroqTutorChat({
+        apiKey: groqApiKey,
+        systemInstruction: fullSystemPrompt,
+        apiMessages,
+        specificModel: providerInfo?.model,
+        geminiToolDeclarations: tools,
+        executeTool: executeToolForUser,
+      });
+      return result;
+    };
+
+    const wantsGroqPrimary =
+      providerInfo?.provider === 'groq' ||
+      Boolean(providerInfo?.model && GROQ_MODELS_TO_TRY.includes(providerInfo.model));
+
+    let finalAnswer: string;
+    if (wantsGroqPrimary && groqApiKey) {
+      try {
+        finalAnswer = await runGroqTutor();
+      } catch (groqErr) {
+        console.warn('Groq primary execution failed; falling back to Google Gemini/Gemma:', groqErr);
+        finalAnswer = await runGoogleTutor();
+      }
+    } else {
+      try {
+        finalAnswer = await runGoogleTutor();
+      } catch (googleErr) {
+        if (!groqApiKey) throw googleErr;
+        console.warn('All Google Gemini/Gemma models failed; falling back to Groq:', googleErr);
+        finalAnswer = await runGroqTutor();
       }
     }
 
@@ -2159,7 +2161,7 @@ app.post('/api/ai/flashcards', authenticateToken, aiLimiter, async (req: any, re
     });
 
     const resultText = response.text || '[]';
-    res.json(JSON.parse(resultText));
+    res.json(parseModelJson(resultText, []));
   } catch (error) {
     console.error("Gemini API Error during flashcard generation:", error);
     res.status(500).json({ error: 'Failed to generate flashcards' });
@@ -2181,7 +2183,7 @@ app.post('/api/ai/quiz', authenticateToken, aiLimiter, async (req: any, res: any
     });
 
     const resultText = response.text || '[]';
-    res.json(JSON.parse(resultText));
+    res.json(parseModelJson(resultText, []));
   } catch (error) {
     console.error("Gemini API Error during quiz generation:", error);
     res.status(500).json({ error: 'Failed to generate quiz' });
@@ -2268,7 +2270,7 @@ RULES:
     });
 
     const resultText = response.text || '{}';
-    const parsed = JSON.parse(resultText);
+    const parsed = parseModelJson<Record<string, any>>(resultText, {});
 
     const validDays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
     const hasDays = validDays.some(day => Array.isArray(parsed[day]));
@@ -2345,7 +2347,7 @@ ${content}`;
     });
 
     const resultText = response.text || '[]';
-    const concepts = JSON.parse(resultText);
+    const concepts = parseModelJson<any[]>(resultText, []);
 
     const insertedConcepts = [];
     for (const concept of concepts) {
@@ -2390,9 +2392,12 @@ app.post('/api/last-minute/chat', authenticateToken, aiLimiter, async (req: any,
     const { examName, examDate, board, classLevel, history } = req.body;
     if (!history || !Array.isArray(history)) return res.status(400).json({ error: 'Missing chat history' });
     const systemInstruction = 'You are a strict, efficient, and encouraging Emergency Last Minute Study Coach for a student taking the ' + examName + ' exam on ' + examDate + '. The student is in ' + classLevel + ' under the ' + board + ' board. Your goal is to help them cram effectively. 1. Generate a very concrete, hour-by-hour crash course study plan focusing on high-yield topics. 2. Be interactive, quiz them, explain concepts simply, keep them motivated. 3. Use markdown lists and bold for emphasis. Keep responses punchy and actionable.';
-    const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
     const contents = history.map((msg: any) => ({ role: msg.role === 'user' ? 'user' : 'model', parts: [{ text: msg.text }] }));
-    const response = await ai.models.generateContent({ model: 'gemini-2.5-flash', contents: contents, config: { systemInstruction, temperature: 0.7 } });
+    const response = await generateWithGeminiFallback({
+      systemInstruction,
+      contents,
+      temperature: 0.7,
+    });
     res.json({ reply: response.text || 'Thinking...' });
   } catch (error: any) {
     console.error('Last Minute Chat Error:', error);

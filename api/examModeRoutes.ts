@@ -1,4 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
+import { generateWithGoogleFallback, parseModelJson } from './aiProvider.js';
 
 export const setupExamModeRoutes = (app: any, sql: any, authenticateToken: any, aiLimiter: any) => {
   
@@ -55,15 +56,12 @@ Respond ONLY with valid JSON in this schema:
 Syllabus Text:
 ${source_text}`;
 
-      const response = await ai.models.generateContent({
-        model: 'gemini-2.5-pro',
-        contents: prompt,
-        config: {
-          responseMimeType: "application/json",
-        }
+      const response = await generateWithGoogleFallback(ai, {
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        responseMimeType: 'application/json',
       });
 
-      const parsed = JSON.parse(response.text!);
+      const parsed = parseModelJson<{ chapters: any[] }>(response.text || '{}', { chapters: [] });
 
       const insertedSyllabus = await sql`
         INSERT INTO exam_mode_syllabi (board, class_level, academic_year, subject, source_type)

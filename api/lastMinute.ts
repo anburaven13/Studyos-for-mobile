@@ -1,6 +1,7 @@
 import express from 'react'; // fake, not using it directly
 import { GoogleGenAI } from '@google/genai';
 import dotenv from 'dotenv';
+import { generateWithGoogleFallback } from './aiProvider.js';
 dotenv.config();
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY || '' });
@@ -26,13 +27,10 @@ Do not be overly verbose. Use markdown lists and bold text for emphasis. Keep re
       parts: [{ text: msg.text }]
     }));
 
-    const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
-      contents: contents,
-      config: {
-        systemInstruction: systemInstruction,
-        temperature: 0.7,
-      }
+    const response = await generateWithGoogleFallback(ai, {
+      systemInstruction,
+      contents,
+      temperature: 0.7,
     });
 
     const replyText = response.text || "I'm having trouble thinking right now. Give me a second.";

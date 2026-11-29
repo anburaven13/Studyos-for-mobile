@@ -83,14 +83,17 @@ export default function Tutor() {
 
   // Settings State
   const [showSettings, setShowSettings] = useState(false);
-  const [provider, setProvider] = useState<'google' | 'nvidia'>(() => {
+  const [provider, setProvider] = useState<'google' | 'groq' | 'nvidia'>(() => {
     const saved = localStorage.getItem('ai_provider');
-    if (saved === 'groq') return 'google';
-    return (saved as 'google' | 'nvidia') || 'google';
+    if (saved === 'google' || saved === 'groq' || saved === 'nvidia') return saved;
+    return 'google';
   });
-  const [model, setModel] = useState<string>(
-    localStorage.getItem('ai_model') || 'auto'
-  );
+  const [model, setModel] = useState<string>(() => {
+    const saved = localStorage.getItem('ai_model') || 'auto';
+    if (saved === 'gemma-4-4b-it') return 'gemma-4-26b-a4b-it';
+    if (saved === 'gemini-2.5-pro') return 'gemini-2.5-flash';
+    return saved;
+  });
   const [apiKey, setApiKey] = useState(localStorage.getItem('nvidia_key') || '');
 
   // Save settings on change
@@ -405,10 +408,15 @@ export default function Tutor() {
               <label className="block text-sm font-medium text-muted-foreground mb-1">AI Provider</label>
               <select 
                 value={provider}
-                onChange={(e) => setProvider(e.target.value as any)}
+                onChange={(e) => {
+                  const next = e.target.value as 'google' | 'groq' | 'nvidia';
+                  setProvider(next);
+                  setModel('auto');
+                }}
                 className="w-full p-2.5 bg-background border rounded-lg text-sm outline-none focus:border-primary"
               >
-                <option value="google">Google / Gemini (Default)</option>
+                <option value="google">Google Gemini & Gemma (Default + Groq Auto-Fallback)</option>
+                <option value="groq">Groq Cloud (Ultra-Fast Reasoning & Tools)</option>
                 <option value="nvidia">Nvidia Nemotron (NVIDIA NIM)</option>
               </select>
             </div>
@@ -421,18 +429,50 @@ export default function Tutor() {
                   onChange={(e) => setModel(e.target.value)}
                   className="w-full p-2.5 bg-background border rounded-lg text-sm outline-none focus:border-primary"
                 >
-                  <option value="auto">Auto (Smart Fallback Selection - Recommended)</option>
-                  <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (Fastest)</option>
-                  <option value="gemini-2.5-flash">Gemini 2.5 Flash (Most Reliable)</option>
-                  <option value="gemini-3.8-flash">Gemini 3.8 Flash (High)</option>
-                  <option value="gemini-3.7-flash">Gemini 3.7 Flash</option>
-                  <option value="gemini-3.6-flash">Gemini 3.6 Flash</option>
-                  <option value="gemini-3.5-flash">Gemini 3.5 Flash</option>
-                  <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite</option>
-                  <option value="gemma-4-31b-it">Gemma 4 31B</option>
-                  <option value="gemma-4-26b-a4b-it">Gemma 4 26B MoE</option>
-                  <option value="gemma-4-4b-it">Gemma 4 4B</option>
+                  <option value="auto">Auto (All Gemini + Gemma 4 + Groq Fallback - Recommended)</option>
+                  <optgroup label="Gemini Models">
+                    <option value="gemini-2.5-flash">Gemini 2.5 Flash (Most Reliable)</option>
+                    <option value="gemini-3-flash-preview">Gemini 3 Flash Preview (Fast)</option>
+                    <option value="gemini-4-hydrogen">Gemini 4 Hydrogen (Next-Gen)</option>
+                    <option value="gemini-3.5-flash-lite">Gemini 3.5 Flash Lite (Fastest)</option>
+                    <option value="gemini-3.1-flash-lite">Gemini 3.1 Flash Lite (Fastest)</option>
+                    <option value="gemini-3.1-flash-lite-preview">Gemini 3.1 Flash Lite Preview</option>
+                    <option value="gemini-flash-lite-latest">Gemini Flash-Lite Latest</option>
+                    <option value="gemini-3.5-flash">Gemini 3.5 Flash</option>
+                    <option value="gemini-3.6-flash">Gemini 3.6 Flash</option>
+                    <option value="gemini-3.7-flash">Gemini 3.7 Flash</option>
+                    <option value="gemini-3.8-flash">Gemini 3.8 Flash</option>
+                    <option value="gemini-flash-latest">Gemini Flash Latest</option>
+                    <option value="gemini-3.1-pro-preview">Gemini 3.1 Pro Preview</option>
+                    <option value="gemini-4-argon">Gemini 4 Argon</option>
+                    <option value="gemini-4-carbon">Gemini 4 Carbon</option>
+                    <option value="gemini-4-neon">Gemini 4 Neon</option>
+                  </optgroup>
+                  <optgroup label="Gemma 4 Open-Weight Models">
+                    <option value="gemma-4-26b-a4b-it">Gemma 4 26B A4B (MoE, Vision + Tools)</option>
+                    <option value="gemma-4-31b-it">Gemma 4 31B IT (Dense, Vision + Tools)</option>
+                  </optgroup>
                 </select>
+              </div>
+            )}
+
+            {provider === 'groq' && (
+              <div className="animate-in fade-in slide-in-from-top-2">
+                <label className="block text-sm font-medium text-muted-foreground mb-1">Groq Model Selection</label>
+                <select 
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                  className="w-full p-2.5 bg-background border rounded-lg text-sm outline-none focus:border-primary"
+                >
+                  <option value="auto">Auto (GPT-OSS 120B ➔ Qwen 3.8 27B ➔ GPT-OSS 20B)</option>
+                  <option value="openai/gpt-oss-120b">OpenAI GPT-OSS 120B (Reasoning Flagship)</option>
+                  <option value="qwen/qwen3.8-27b">Qwen 3.8 27B (Ultra-Fast Reasoning)</option>
+                  <option value="openai/gpt-oss-20b">OpenAI GPT-OSS 20B (Fast)</option>
+                  <option value="allam-2-7b">Allam 2 7B (Instant Chat)</option>
+                </select>
+                <p className="text-xs text-muted-foreground mt-2">
+                  Powered by StudyOS server-side Groq API configuration with automatic Gemini fallback.
+                </p>
               </div>
             )}
             
