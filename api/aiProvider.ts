@@ -2,12 +2,12 @@ import { GoogleGenAI } from '@google/genai';
 import type { ToolDeclaration } from './tutorTools.js';
 
 export const GOOGLE_MODELS_TO_TRY: readonly string[] = [
-  // Verified fastest & most reliable Gemini workhorses
-  'gemini-2.5-flash',
-  'gemini-3-flash-preview',
-  'gemini-4-hydrogen',
+  // Verified fastest & highest-quota Gemini Flash-Lite / Flash models first
   'gemini-3.5-flash-lite',
+  'gemini-3-flash-preview',
   'gemini-3.1-flash-lite',
+  'gemini-4-hydrogen',
+  'gemini-2.5-flash',
   'gemini-3.1-flash-lite-preview',
   'gemini-flash-lite-latest',
   // Additional active Gemini Flash variants
@@ -46,10 +46,39 @@ const DEPRECATED_MODEL_ALIASES: Record<string, string> = {
   'gemini-2.5-flash-lite': 'gemini-3.5-flash-lite',
 };
 
+// Warm serverless instance cooldown map so 429/503 models are skipped immediately on subsequent requests.
+const modelCooldownUntil = new Map<string, number>();
+
+export function clearModelCooldowns(): void {
+  modelCooldownUntil.clear();
+}
+
+function recordModelFailureCooldown(model: string, err: any): void {
+  const status = err?.status;
+  const msg = String(err?.message || err || '');
+  if (status === 429 || msg.includes('429') || msg.includes('RESOURCE_EXHAUSTED')) {
+    modelCooldownUntil.set(model, Date.now() + 5 * 60_000);
+  } else if (status === 503 || msg.includes('503') || msg.includes('UNAVAILABLE') || msg.includes('Timeout:')) {
+    modelCooldownUntil.set(model, Date.now() + 20_000);
+  }
+}
+
 /** Normalizes legacy/sunset model IDs saved in browser storage to active equivalents. */
 export function normalizeModelId(model?: string): string | undefined {
   if (!model || model === 'auto') return model;
   return DEPRECATED_MODEL_ALIASES[model] ?? model;
+}
+
+/**
+ * Determines whether to attach the 24 StudyOS database CRUD tool declarations.
+ * Text-only chat always receives full tools; image uploads only attach workspace CRUD tools
+ * when the prompt mentions StudyOS data modules or tracker actions, avoiding slow spurious DB calls.
+ */
+export function shouldAttachWorkspaceTools(userPromptText: string, hasImages: boolean): boolean {
+  if (!hasImages) return true;
+  return /\b(exams?|datesheet|syllabus|homework|hw|assignments?|tasks?|todo|planner|schedule|timetable|routines?|tuitions?|ttn|classes|events?|notes?|dna|weak\s*topics?|mastery|study\s*sessions?|logged|profile|board|class\s*level|add|create|save|update|edit|change|reschedule|split|rebalance|delete|remove|mark|clear)\b/i.test(
+    userPromptText
+  );
 }
 
 /** Resolves the configured Groq API key from request override or environment variables. */
@@ -58,15 +87,16 @@ export function resolveGroqApiKey(overrideKey?: string): string | undefined {
   return key || undefined;
 }
 
-function getPerModelTimeoutMs(model: string, isExplicitSelection: boolean, index: number): number {
-  if (isExplicitSelection && index === 0) return 26000;
-  if (model === 'gemini-2.5-flash' && index === 0) return 22000;
+function getPerModelTimeoutMs(model: string, isExplicitSelection: boolean, index: number, speedFirst?: boolean): number {
+  if (isExplicitSelection && index === 0) return 24000;
+  if (speedFirst && index < 3) return 14000;
+  if (model === 'gemini-2.5-flash') return speedFirst ? 12000 : 20000;
   if (model.startsWith('gemma-')) return 14000;
   if (
-    model === 'gemini-3-flash-preview' ||
-    model === 'gemini-4-hydrogen' ||
     model === 'gemini-3.5-flash-lite' ||
-    model === 'gemini-3.1-flash-lite'
+    model === 'gemini-3-flash-preview' ||
+    model === 'gemini-3.1-flash-lite' ||
+    model === 'gemini-4-hydrogen'
   ) {
     return 12000;
   }
@@ -91,11 +121,12 @@ export interface GeminiFallbackOptions {
   specificModel?: string;
   temperature?: number;
   totalBudgetMs?: number;
+  speedFirst?: boolean;
 }
 
 /**
  * Generates content across all active Google Gemini and Gemma 4 models with
- * per-model timeouts, Gemma instruction compatibility handling, and global deadline protection.
+ * per-model timeouts, Gemma instruction compatibility handling, cooldown skipping, and global deadline protection.
  */
 export async function generateWithGoogleFallback(
   geminiAi: GoogleGenAI,
@@ -104,11 +135,35 @@ export async function generateWithGoogleFallback(
   const requested = normalizeModelId(options.specificModel);
   const isExplicitSelection = Boolean(requested && requested !== 'auto' && !GROQ_MODELS_TO_TRY.includes(requested));
 
-  const models = isExplicitSelection
-    ? [requested!, ...GOOGLE_MODELS_TO_TRY.filter((m) => m !== requested)]
+  const baseOrder = options.speedFirst
+    ? [
+        'gemini-3.5-flash-lite',
+        'gemini-3.1-flash-lite',
+        'gemini-3-flash-preview',
+        'gemini-3.1-flash-lite-preview',
+        'gemini-flash-lite-latest',
+        ...GOOGLE_MODELS_TO_TRY.filter(
+          (m) =>
+            m !== 'gemini-3.5-flash-lite' &&
+            m !== 'gemini-3.1-flash-lite' &&
+            m !== 'gemini-3-flash-preview' &&
+            m !== 'gemini-3.1-flash-lite-preview' &&
+            m !== 'gemini-flash-lite-latest'
+        ),
+      ]
     : [...GOOGLE_MODELS_TO_TRY];
 
-  const totalBudgetMs = options.totalBudgetMs ?? 40000;
+  const ordered = isExplicitSelection
+    ? [requested!, ...baseOrder.filter((m) => m !== requested)]
+    : baseOrder;
+
+  // Prefer models not currently in cooldown; keep cooled models at the tail as a last-ditch rescue.
+  const now = Date.now();
+  const readyModels = ordered.filter((m, idx) => (isExplicitSelection && idx === 0) || (modelCooldownUntil.get(m) ?? 0) <= now);
+  const cooledModels = ordered.filter((m) => !readyModels.includes(m));
+  const models = readyModels.length > 0 ? [...readyModels, ...cooledModels] : ordered;
+
+  const totalBudgetMs = options.totalBudgetMs ?? 38000;
   const deadline = Date.now() + totalBudgetMs;
   let lastError: any;
 
@@ -120,7 +175,7 @@ export async function generateWithGoogleFallback(
       break;
     }
 
-    const baseTimeoutMs = getPerModelTimeoutMs(model, isExplicitSelection, i);
+    const baseTimeoutMs = getPerModelTimeoutMs(model, isExplicitSelection, i, options.speedFirst);
     const timeoutMs = Math.min(baseTimeoutMs, remainingMs);
     const isGemma = model.toLowerCase().includes('gemma');
 
@@ -133,6 +188,9 @@ export async function generateWithGoogleFallback(
       if (options.systemInstruction) config.systemInstruction = options.systemInstruction;
       if (options.tools) config.tools = options.tools;
       if (options.responseMimeType) config.responseMimeType = options.responseMimeType;
+      if (options.speedFirst && model === 'gemini-2.5-flash') {
+        config.thinkingConfig = { thinkingBudget: 0 };
+      }
 
       const invokeWithTimeout = (m: string, c: any[], cfg: any, ms: number) =>
         Promise.race([
@@ -144,13 +202,21 @@ export async function generateWithGoogleFallback(
 
       try {
         const response: any = await invokeWithTimeout(model, options.contents, config, timeoutMs);
+        modelCooldownUntil.delete(model);
         console.log(`Success with ${model}`);
         return response;
       } catch (innerErr: any) {
-        // Some Gemma / preview variants reject developer/systemInstruction or responseMimeType with 400 INVALID_ARGUMENT;
-        // retry once cleanly with injected prompt instructions when that happens.
         const msg = String(innerErr?.message || innerErr);
         const isSchemaArgErr = innerErr?.status === 400 || msg.includes('INVALID_ARGUMENT') || msg.includes('400');
+        if (config.thinkingConfig && isSchemaArgErr) {
+          delete config.thinkingConfig;
+          const retryMs = Math.min(timeoutMs, deadline - Date.now());
+          if (retryMs > 1500) {
+            const response: any = await invokeWithTimeout(model, options.contents, config, retryMs);
+            modelCooldownUntil.delete(model);
+            return response;
+          }
+        }
         if (isGemma && isSchemaArgErr && (options.systemInstruction || options.responseMimeType)) {
           const fallbackCfg: any = { temperature: options.temperature ?? 0.3 };
           if (options.tools) fallbackCfg.tools = options.tools;
@@ -160,6 +226,7 @@ export async function generateWithGoogleFallback(
           const retryMs = Math.min(timeoutMs, deadline - Date.now());
           if (retryMs > 1500) {
             const response: any = await invokeWithTimeout(model, fallbackContents, fallbackCfg, retryMs);
+            modelCooldownUntil.delete(model);
             console.log(`Success with ${model} (injected prompt mode)`);
             return response;
           }
@@ -168,6 +235,7 @@ export async function generateWithGoogleFallback(
       }
     } catch (err: any) {
       console.warn(`Model ${model} failed:`, err?.message || err);
+      recordModelFailureCooldown(model, err);
       lastError = err;
     }
   }

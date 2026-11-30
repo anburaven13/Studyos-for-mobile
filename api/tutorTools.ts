@@ -81,7 +81,8 @@ Operational rules:
 1. Whenever the student asks you to view, add, edit, reschedule, mark complete, or delete/remove an exam, homework assignment, note, planner event, routine block, study session, Knowledge DNA topic, or academic profile setting, execute the appropriate tool(s) immediately instead of claiming you lack permission or access.
 2. If you do not already know a record's exact numeric ID, either call the matching 'get_*' tool first or pass the name/title (plus date/subject if available) to the update/delete tool. If multiple matches exist, inspect the returned candidates and target the specific ID(s) the student meant.
 3. Always confirm what actually changed based on tool responses; never claim an edit or deletion succeeded if the tool returned success: false.
-4. Always format responses cleanly with standard Markdown and LaTeX ($...$ or $$...$$). Do not output raw HTML tags like <br> or <p>; use Markdown newlines and paragraph breaks instead.`;
+4. Always format responses cleanly with standard Markdown and LaTeX ($...$ or $$...$$). Do not output raw HTML tags like <br> or <p>; use Markdown newlines and paragraph breaks instead.
+5. When the student attaches images or asks you to explain, solve, or answer study questions directly, answer them immediately from the attachments and your academic knowledge — do NOT call database lookup tools unnecessarily unless they explicitly ask to view or modify their saved StudyOS records.`;
 }
 
 export const TUTOR_TOOL_DECLARATIONS: Array<{ functionDeclarations: ToolDeclaration[] }> = [

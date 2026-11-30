@@ -27,6 +27,7 @@ import {
   runGroqTutorChat,
   parseModelJson,
   getAvailableModelsCatalog,
+  shouldAttachWorkspaceTools,
   type GeminiFallbackOptions,
 } from './aiProvider.js';
 
@@ -220,6 +221,11 @@ const aiChatSchema = z.object({
     tool_calls: z.any().optional(),
     tool_call_id: z.string().optional(),
   })).optional(),
+  images: z.array(z.object({
+    base64Data: z.string().min(1).max(3500000),
+    mimeType: z.string().max(64).optional().default('image/jpeg'),
+    name: z.string().max(255).optional(),
+  })).max(8).optional(),
   customSystemPrompt: z.string().optional(),
   userContext: z.string().optional(),
   providerInfo: z.object({
@@ -227,8 +233,8 @@ const aiChatSchema = z.object({
     apiKey: z.string().max(256).optional(),
     model: z.string().max(128).optional(),
   }).optional(),
-}).refine(data => data.prompt || data.messages, {
-  message: "Either prompt or messages must be provided"
+}).refine(data => data.prompt || data.messages || (data.images && data.images.length > 0), {
+  message: "Either prompt, messages, or images must be provided"
 });
 
 // SEC-02: Validation for routine schedule
@@ -1883,6 +1889,7 @@ app.post('/api/ai/vision', authenticateToken, aiLimiter, async (req: any, res: a
     const { imageBase64 } = parsed.data;
 
     const response = await generateWithGeminiFallback({
+      speedFirst: true,
       contents: [{
         role: 'user',
         parts: [
@@ -1908,7 +1915,7 @@ app.post('/api/ai/chat', authenticateToken, aiLimiter, async (req: any, res: any
   try {
     const parsed = aiChatSchema.safeParse(req.body);
     if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
-    const { prompt, customSystemPrompt, userContext, providerInfo } = parsed.data;
+    const { prompt, customSystemPrompt, userContext, providerInfo, images: attachedImages } = parsed.data;
 
     let baseSystemPrompt: string;
     if (customSystemPrompt && typeof customSystemPrompt === 'string') {
@@ -2014,7 +2021,12 @@ app.post('/api/ai/chat', authenticateToken, aiLimiter, async (req: any, res: any
       return res.json({ result: data.choices[0]?.message?.content || 'No response generated.' });
     }
 
+    const hasImages = Boolean(attachedImages && attachedImages.length > 0);
+    const lastUserMsg = [...apiMessages].reverse().find((m) => m.role === 'user');
+    const lastUserText = lastUserMsg?.parts?.map((p: any) => p.text || '').join(' ') || '';
+    const useWorkspaceTools = shouldAttachWorkspaceTools(lastUserText, hasImages);
     const tools = TUTOR_TOOL_DECLARATIONS;
+
     const executeToolForUser = (name: string, args: Record<string, unknown>) =>
       executeTutorToolCall(name, args, {
         sql,
@@ -2028,18 +2040,36 @@ app.post('/api/ai/chat', authenticateToken, aiLimiter, async (req: any, res: any
         parts: Array.isArray(m.parts) ? [...m.parts] : m.parts,
       }));
 
+      if (hasImages && attachedImages) {
+        const lastUserIdx = googleMessages.map((m) => m.role).lastIndexOf('user');
+        const targetIdx = lastUserIdx !== -1 ? lastUserIdx : googleMessages.length - 1;
+        if (targetIdx >= 0) {
+          for (const img of attachedImages) {
+            if (img.base64Data) {
+              googleMessages[targetIdx].parts.push({
+                inlineData: {
+                  data: img.base64Data.replace(/^data:.*?;base64,/, ''),
+                  mimeType: img.mimeType || 'image/jpeg',
+                },
+              });
+            }
+          }
+        }
+      }
+
       let response = await generateWithGeminiFallback({
         systemInstruction: fullSystemPrompt,
         contents: googleMessages,
-        tools: tools,
+        ...(useWorkspaceTools ? { tools } : {}),
         specificModel: providerInfo?.model,
+        speedFirst: hasImages,
       });
 
       const maxToolTurns = 8;
       let turnCount = 0;
       const executedTools: string[] = [];
 
-      while (turnCount < maxToolTurns) {
+      while (useWorkspaceTools && turnCount < maxToolTurns) {
         const functionCalls = response.functionCalls;
         if (!functionCalls || functionCalls.length === 0) {
           break;
@@ -2106,12 +2136,45 @@ app.post('/api/ai/chat', authenticateToken, aiLimiter, async (req: any, res: any
       if (!groqApiKey) {
         throw new Error('GROQ_API_KEY is not configured');
       }
+      let groqMessages = apiMessages;
+      if (hasImages && attachedImages) {
+        // Groq models are text-only: extract attached image text rapidly via Lite vision first if needed.
+        const ocrParts: any[] = [
+          { text: 'Extract all visible text and questions from these images concisely and accurately.' },
+          ...attachedImages.map((img) => ({
+            inlineData: {
+              data: img.base64Data.replace(/^data:.*?;base64,/, ''),
+              mimeType: img.mimeType || 'image/jpeg',
+            },
+          })),
+        ];
+        try {
+          const ocrRes = await generateWithGeminiFallback({
+            contents: [{ role: 'user', parts: ocrParts }],
+            speedFirst: true,
+            totalBudgetMs: 12000,
+          });
+          const extracted = ocrRes.text?.trim();
+          if (extracted) {
+            groqMessages = apiMessages.map((m, idx) =>
+              idx === apiMessages.length - 1
+                ? {
+                    ...m,
+                    parts: [{ text: `[Attached Images Content:\n${extracted}]\n\n${m.parts?.[0]?.text || ''}` }],
+                  }
+                : m
+            );
+          }
+        } catch (ocrErr) {
+          console.warn('Groq pre-OCR skipped due to vision error:', ocrErr);
+        }
+      }
       const { result } = await runGroqTutorChat({
         apiKey: groqApiKey,
         systemInstruction: fullSystemPrompt,
-        apiMessages,
+        apiMessages: groqMessages,
         specificModel: providerInfo?.model,
-        geminiToolDeclarations: tools,
+        geminiToolDeclarations: useWorkspaceTools ? tools : [],
         executeTool: executeToolForUser,
       });
       return result;
@@ -2213,6 +2276,7 @@ app.post('/api/ai/gemini-vision', authenticateToken, aiLimiter, async (req: any,
     }
 
     const response = await generateWithGeminiFallback({
+      speedFirst: true,
       contents: [{ role: 'user', parts: parts }]
     });
 

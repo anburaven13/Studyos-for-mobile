@@ -6,7 +6,12 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import rehypeRaw from 'rehype-raw';
-import { simulateAiResponse, extractTextFromDocument, extractTextFromMultipleDocuments } from '../lib/aiService';
+import {
+  simulateAiResponse,
+  extractTextFromMultipleDocuments,
+  compressImagesForChat,
+  type ChatImageAttachment,
+} from '../lib/aiService';
 import { cn } from '../lib/utils';
 import { useAuth } from '../lib/AuthContext';
 import { apiFetch } from '../lib/apiClient';
@@ -314,15 +319,41 @@ export default function Tutor() {
 
     try {
       const aiMessages = [...newMessages];
+      let inlineImages: ChatImageAttachment[] | undefined;
+
       if (currentAttachedFiles.length > 0) {
-        setIsParsing(true);
-        const extractedText = await extractTextFromMultipleDocuments(currentAttachedFiles.map(f => f.file));
-        const fileNames = currentAttachedFiles.map(f => f.name).join(', ');
-        aiMessages[aiMessages.length - 1] = {
-          ...userMessage,
-          content: `[Attached Context from ${fileNames}:\n${extractedText}]\n\nUser Question: ${userContent}`
-        };
-        setIsParsing(false);
+        const imageAttachments = currentAttachedFiles.filter(f => f.file.type.startsWith('image/'));
+        const docAttachments = currentAttachedFiles.filter(f => !f.file.type.startsWith('image/'));
+
+        if (provider === 'google') {
+          const contextParts: string[] = [];
+          if (imageAttachments.length > 0) {
+            inlineImages = await compressImagesForChat(imageAttachments.map(f => f.file));
+          }
+          if (docAttachments.length > 0) {
+            setIsParsing(true);
+            const extractedText = await extractTextFromMultipleDocuments(docAttachments.map(f => f.file));
+            if (extractedText) {
+              contextParts.push(`[Attached Document Context (${docAttachments.map(f => f.name).join(', ')}):\n${extractedText}]`);
+            }
+            setIsParsing(false);
+          }
+          if (contextParts.length > 0) {
+            aiMessages[aiMessages.length - 1] = {
+              ...userMessage,
+              content: `${contextParts.join('\n\n')}\n\nUser Question: ${userContent}`
+            };
+          }
+        } else {
+          setIsParsing(true);
+          const extractedText = await extractTextFromMultipleDocuments(currentAttachedFiles.map(f => f.file));
+          const fileNames = currentAttachedFiles.map(f => f.name).join(', ');
+          aiMessages[aiMessages.length - 1] = {
+            ...userMessage,
+            content: `[Attached Context from ${fileNames}:\n${extractedText}]\n\nUser Question: ${userContent}`
+          };
+          setIsParsing(false);
+        }
       }
 
       const providerInfo = {
@@ -331,7 +362,7 @@ export default function Tutor() {
         model: provider === 'nvidia' ? 'nvidia/nemotron-3-ultra-550b-a55b' : model
       };
 
-      const aiResponseContent = await simulateAiResponse(aiMessages, undefined, userContext, providerInfo);
+      const aiResponseContent = await simulateAiResponse(aiMessages, undefined, userContext, providerInfo, inlineImages);
       const aiMessage: Message = { id: (Date.now() + 1).toString(), role: 'ai', content: aiResponseContent };
       
       setMessages(prev => [...prev, aiMessage]);

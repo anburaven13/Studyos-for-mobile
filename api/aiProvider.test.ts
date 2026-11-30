@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test';
+import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   GOOGLE_MODELS_TO_TRY,
@@ -9,6 +9,8 @@ import {
   parseModelJson,
   generateWithGoogleFallback,
   runGroqTutorChat,
+  shouldAttachWorkspaceTools,
+  clearModelCooldowns,
 } from './aiProvider.js';
 import { TUTOR_TOOL_DECLARATIONS } from './tutorTools.js';
 
@@ -72,7 +74,33 @@ describe('parseModelJson', () => {
   });
 });
 
+describe('shouldAttachWorkspaceTools', () => {
+  it('always includes workspace tools on text-only messages', () => {
+    assert.equal(shouldAttachWorkspaceTools('Explain photosynthesis', false), true);
+    assert.equal(shouldAttachWorkspaceTools('Move math after 6pm', false), true);
+  });
+
+  it('skips DB tools on image QA prompts unless workspace modules/actions are mentioned', () => {
+    assert.equal(
+      shouldAttachWorkspaceTools('Solve all 8 geography questions from my textbook photos cleanly.', true),
+      false
+    );
+    assert.equal(
+      shouldAttachWorkspaceTools('Extract and save these exam dates into my tracker', true),
+      true
+    );
+    assert.equal(
+      shouldAttachWorkspaceTools('Add this tuition on Friday to my planner', true),
+      true
+    );
+  });
+});
+
 describe('generateWithGoogleFallback', () => {
+  beforeEach(() => {
+    clearModelCooldowns();
+  });
+
   it('tries specificModel first, handles Gemma 400 fallback injection, and falls forward cleanly', async () => {
     const calls: Array<{ model: string; hasSysInst: boolean }> = [];
     const mockGeminiAi = {
@@ -105,12 +133,20 @@ describe('generateWithGoogleFallback', () => {
     ]);
   });
 
-  it('falls back through Gemini models down to Gemma when primary Gemini fails', async () => {
-    const tried: string[] = [];
+  it('falls back through Gemini models down to Gemma and caches 429 cooldowns', async () => {
+    const triedRun1: string[] = [];
     const mockGeminiAi = {
       models: {
         generateContent: async (req: any) => {
-          tried.push(req.model);
+          triedRun1.push(req.model);
+          if (req.model === 'gemini-3.5-flash-lite') {
+            const err: any = new Error('429 RESOURCE_EXHAUSTED');
+            err.status = 429;
+            throw err;
+          }
+          if (req.model === 'gemini-3-flash-preview') {
+            return { text: 'Answered quickly!' };
+          }
           if (req.model === 'gemma-4-26b-a4b-it') {
             return { text: 'Rescued by Gemma!' };
           }
@@ -119,13 +155,29 @@ describe('generateWithGoogleFallback', () => {
       },
     } as any;
 
-    const result = await generateWithGoogleFallback(mockGeminiAi, {
+    const res1 = await generateWithGoogleFallback(mockGeminiAi, {
       contents: [{ role: 'user', parts: [{ text: 'Help me study' }] }],
     });
+    assert.equal(res1.text, 'Answered quickly!');
+    assert.deepEqual(triedRun1, ['gemini-3.5-flash-lite', 'gemini-3-flash-preview']);
 
-    assert.equal(result.text, 'Rescued by Gemma!');
-    assert.ok(tried.includes('gemini-2.5-flash'));
-    assert.ok(tried.includes('gemma-4-26b-a4b-it'));
+    // Second request in same warm instance should skip cooled-down gemini-3.5-flash-lite immediately
+    const triedRun2: string[] = [];
+    const mockAi2 = {
+      models: {
+        generateContent: async (req: any) => {
+          triedRun2.push(req.model);
+          if (req.model === 'gemini-3-flash-preview') return { text: 'Instant hit!' };
+          throw new Error('503');
+        },
+      },
+    } as any;
+
+    const res2 = await generateWithGoogleFallback(mockAi2, {
+      contents: [{ role: 'user', parts: [{ text: 'Followup' }] }],
+    });
+    assert.equal(res2.text, 'Instant hit!');
+    assert.deepEqual(triedRun2, ['gemini-3-flash-preview']);
   });
 });
 

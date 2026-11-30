@@ -6,13 +6,28 @@ export type ProviderInfo = {
   model?: string;
 };
 
-export const simulateAiResponse = async (prompt: string | any[], customSystemPrompt?: string, userContext?: string, providerInfo?: ProviderInfo) => {
+export type ChatImageAttachment = {
+  base64Data: string;
+  mimeType: string;
+  name?: string;
+};
+
+export const simulateAiResponse = async (
+  prompt: string | any[],
+  customSystemPrompt?: string,
+  userContext?: string,
+  providerInfo?: ProviderInfo,
+  images?: ChatImageAttachment[]
+) => {
   try {
     const body: any = { customSystemPrompt, userContext, providerInfo };
     if (typeof prompt === 'string') {
       body.prompt = prompt;
     } else {
       body.messages = prompt;
+    }
+    if (images && images.length > 0) {
+      body.images = images;
     }
 
     const response = await apiFetch('/api/ai/chat', {
@@ -42,11 +57,11 @@ import * as pdfjsLib from 'pdfjs-dist';
 pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
 
 /**
- * Compresses and downscales an image file using an HTML Canvas to prevent
- * mobile memory exhaustion and 413 Payload Too Large errors.
- * Returns a base64 Data URL (e.g. data:image/jpeg;base64,...)
+ * Compresses and downscales an image file using an HTML Canvas to keep uploads
+ * fast, within serverless payload limits, and crisp enough for handwritten OCR.
+ * Returns a base64 Data URL (data:image/jpeg;base64,...).
  */
-export const compressImageForOcr = async (file: File, maxDimension = 1600, quality = 0.85): Promise<string> => {
+export const compressImageForOcr = async (file: File, maxDimension = 1280, quality = 0.75): Promise<string> => {
   return new Promise((resolve) => {
     if (!file.type.startsWith('image/') || typeof document === 'undefined') {
       const reader = new FileReader();
@@ -170,6 +185,17 @@ export const extractTextFromDocument = async (file: File): Promise<string> => {
   }
 };
 
+export const compressImagesForChat = async (files: File[]): Promise<ChatImageAttachment[]> => {
+  const maxDim = files.length >= 2 ? 1024 : 1280;
+  const quality = files.length >= 2 ? 0.70 : 0.75;
+  return Promise.all(
+    files.map(async (file) => {
+      const base64Data = await compressImageForOcr(file, maxDim, quality);
+      return { base64Data, mimeType: 'image/jpeg', name: file.name };
+    })
+  );
+};
+
 export const extractTextFromMultipleDocuments = async (files: File[]): Promise<string> => {
   if (!files || files.length === 0) return '';
   if (files.length === 1) return extractTextFromDocument(files[0]);
@@ -180,14 +206,9 @@ export const extractTextFromMultipleDocuments = async (files: File[]): Promise<s
 
     const combinedParts: string[] = [];
 
-    // If there are images, compress in parallel and send in one batch to Gemini Vision
+    // If there are images, compress in parallel and send in one fast batch to Gemini Vision
     if (imageFiles.length > 0) {
-      const imagesBatch = await Promise.all(
-        imageFiles.map(async (file) => {
-          const base64Data = await compressImageForOcr(file);
-          return { base64Data, mimeType: file.type || 'image/jpeg' };
-        })
-      );
+      const imagesBatch = await compressImagesForChat(imageFiles);
 
       const response = await apiFetch('/api/ai/gemini-vision', {
         method: 'POST',
@@ -206,12 +227,14 @@ export const extractTextFromMultipleDocuments = async (files: File[]): Promise<s
       }
     }
 
-    // Process any PDF documents
-    for (const pdf of pdfFiles) {
-      const pdfText = await extractTextFromDocument(pdf);
-      if (pdfText) {
-        combinedParts.push(`[Content from ${pdf.name}:\n${pdfText}]`);
-      }
+    // Process any PDF documents in parallel
+    if (pdfFiles.length > 0) {
+      const pdfTexts = await Promise.all(pdfFiles.map(pdf => extractTextFromDocument(pdf)));
+      pdfTexts.forEach((pdfText, i) => {
+        if (pdfText) {
+          combinedParts.push(`[Content from ${pdfFiles[i].name}:\n${pdfText}]`);
+        }
+      });
     }
 
     return combinedParts.join('\n\n');
