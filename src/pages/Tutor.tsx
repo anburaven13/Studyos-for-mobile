@@ -9,7 +9,7 @@ import rehypeRaw from 'rehype-raw';
 import {
   simulateAiResponse,
   extractTextFromMultipleDocuments,
-  compressImagesForChat,
+  prepareMultimodalAttachments,
   type ChatImageAttachment,
 } from '../lib/aiService';
 import { cn } from '../lib/utils';
@@ -322,29 +322,15 @@ export default function Tutor() {
       let inlineImages: ChatImageAttachment[] | undefined;
 
       if (currentAttachedFiles.length > 0) {
-        const imageAttachments = currentAttachedFiles.filter(f => f.file.type.startsWith('image/'));
-        const docAttachments = currentAttachedFiles.filter(f => !f.file.type.startsWith('image/'));
-
         if (provider === 'google') {
-          const contextParts: string[] = [];
-          if (imageAttachments.length > 0) {
-            inlineImages = await compressImagesForChat(imageAttachments.map(f => f.file));
-          }
-          if (docAttachments.length > 0) {
-            setIsParsing(true);
-            const extractedText = await extractTextFromMultipleDocuments(docAttachments.map(f => f.file));
-            if (extractedText) {
-              contextParts.push(`[Attached Document Context (${docAttachments.map(f => f.name).join(', ')}):\n${extractedText}]`);
-            }
-            setIsParsing(false);
-          }
-          if (contextParts.length > 0) {
-            aiMessages[aiMessages.length - 1] = {
-              ...userMessage,
-              content: `${contextParts.join('\n\n')}\n\nUser Question: ${userContent}`
-            };
-          }
+          // Google Gemini & Gemma models are natively multimodal: send images and PDFs
+          // directly as inlineData without an OCR round-trip!
+          inlineImages = await prepareMultimodalAttachments(
+            currentAttachedFiles.map(f => f.file),
+            model.startsWith('gemma-')
+          );
         } else {
+          // Non-multimodal providers (Groq / NVIDIA) require text extraction first
           setIsParsing(true);
           const extractedText = await extractTextFromMultipleDocuments(currentAttachedFiles.map(f => f.file));
           const fileNames = currentAttachedFiles.map(f => f.name).join(', ');
@@ -446,7 +432,7 @@ export default function Tutor() {
                 }}
                 className="w-full p-2.5 bg-background border rounded-lg text-sm outline-none focus:border-primary"
               >
-                <option value="google">Google Gemini & Gemma (Default + Groq Auto-Fallback)</option>
+                <option value="google">Google Gemini & Gemma (Default)</option>
                 <option value="groq">Groq Cloud (Ultra-Fast Reasoning & Tools)</option>
                 <option value="nvidia">Nvidia Nemotron (NVIDIA NIM)</option>
               </select>
@@ -460,7 +446,7 @@ export default function Tutor() {
                   onChange={(e) => setModel(e.target.value)}
                   className="w-full p-2.5 bg-background border rounded-lg text-sm outline-none focus:border-primary"
                 >
-                  <option value="auto">Auto (All Gemini + Gemma 4 + Groq Fallback - Recommended)</option>
+                  <option value="auto">Auto (All Gemini & Gemma 4 Models - Recommended)</option>
                   <optgroup label="Gemini Models">
                     <option value="gemini-2.5-flash">Gemini 2.5 Flash (Most Reliable)</option>
                     <option value="gemini-3-flash-preview">Gemini 3 Flash Preview (Fast)</option>
@@ -502,7 +488,7 @@ export default function Tutor() {
                   <option value="allam-2-7b">Allam 2 7B (Instant Chat)</option>
                 </select>
                 <p className="text-xs text-muted-foreground mt-2">
-                  Powered by StudyOS server-side Groq API configuration with automatic Gemini fallback.
+                  Powered by StudyOS server-side Groq API configuration.
                 </p>
               </div>
             )}

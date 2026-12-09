@@ -179,6 +179,35 @@ describe('generateWithGoogleFallback', () => {
     assert.equal(res2.text, 'Instant hit!');
     assert.deepEqual(triedRun2, ['gemini-3-flash-preview']);
   });
+
+  it('skips Gemma models automatically when contents include raw application/pdf inlineData', async () => {
+    const triedPdf: string[] = [];
+    const mockAiPdf = {
+      models: {
+        generateContent: async (req: any) => {
+          triedPdf.push(req.model);
+          throw new Error('503 busy');
+        },
+      },
+    } as any;
+
+    await assert.rejects(
+      generateWithGoogleFallback(mockAiPdf, {
+        contents: [
+          {
+            role: 'user',
+            parts: [
+              { text: 'Read this PDF' },
+              { inlineData: { data: 'JVBERi0=', mimeType: 'application/pdf' } },
+            ],
+          },
+        ],
+      })
+    );
+
+    assert.ok(triedPdf.includes('gemini-3.5-flash-lite'));
+    assert.ok(!triedPdf.some((m) => m.startsWith('gemma-')));
+  });
 });
 
 describe('runGroqTutorChat', () => {

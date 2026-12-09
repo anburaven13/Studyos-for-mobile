@@ -2132,74 +2132,26 @@ app.post('/api/ai/chat', authenticateToken, aiLimiter, async (req: any, res: any
     };
 
     const groqApiKey = resolveGroqApiKey(providerInfo?.provider === 'groq' ? providerInfo?.apiKey : undefined);
-    const runGroqTutor = async (): Promise<string> => {
-      if (!groqApiKey) {
-        throw new Error('GROQ_API_KEY is not configured');
-      }
-      let groqMessages = apiMessages;
-      if (hasImages && attachedImages) {
-        // Groq models are text-only: extract attached image text rapidly via Lite vision first if needed.
-        const ocrParts: any[] = [
-          { text: 'Extract all visible text and questions from these images concisely and accurately.' },
-          ...attachedImages.map((img) => ({
-            inlineData: {
-              data: img.base64Data.replace(/^data:.*?;base64,/, ''),
-              mimeType: img.mimeType || 'image/jpeg',
-            },
-          })),
-        ];
-        try {
-          const ocrRes = await generateWithGeminiFallback({
-            contents: [{ role: 'user', parts: ocrParts }],
-            speedFirst: true,
-            totalBudgetMs: 12000,
-          });
-          const extracted = ocrRes.text?.trim();
-          if (extracted) {
-            groqMessages = apiMessages.map((m, idx) =>
-              idx === apiMessages.length - 1
-                ? {
-                    ...m,
-                    parts: [{ text: `[Attached Images Content:\n${extracted}]\n\n${m.parts?.[0]?.text || ''}` }],
-                  }
-                : m
-            );
-          }
-        } catch (ocrErr) {
-          console.warn('Groq pre-OCR skipped due to vision error:', ocrErr);
-        }
-      }
-      const { result } = await runGroqTutorChat({
-        apiKey: groqApiKey,
-        systemInstruction: fullSystemPrompt,
-        apiMessages: groqMessages,
-        specificModel: providerInfo?.model,
-        geminiToolDeclarations: useWorkspaceTools ? tools : [],
-        executeTool: executeToolForUser,
-      });
-      return result;
-    };
-
     const wantsGroqPrimary =
       providerInfo?.provider === 'groq' ||
       Boolean(providerInfo?.model && GROQ_MODELS_TO_TRY.includes(providerInfo.model));
 
     let finalAnswer: string;
-    if (wantsGroqPrimary && groqApiKey) {
-      try {
-        finalAnswer = await runGroqTutor();
-      } catch (groqErr) {
-        console.warn('Groq primary execution failed; falling back to Google Gemini/Gemma:', groqErr);
-        finalAnswer = await runGoogleTutor();
+    if (wantsGroqPrimary) {
+      if (!groqApiKey) {
+        return res.status(400).json({ error: 'Groq API key is not configured.' });
       }
+      const { result } = await runGroqTutorChat({
+        apiKey: groqApiKey,
+        systemInstruction: fullSystemPrompt,
+        apiMessages,
+        specificModel: providerInfo?.model,
+        geminiToolDeclarations: useWorkspaceTools ? tools : [],
+        executeTool: executeToolForUser,
+      });
+      finalAnswer = result;
     } else {
-      try {
-        finalAnswer = await runGoogleTutor();
-      } catch (googleErr) {
-        if (!groqApiKey) throw googleErr;
-        console.warn('All Google Gemini/Gemma models failed; falling back to Groq:', googleErr);
-        finalAnswer = await runGroqTutor();
-      }
+      finalAnswer = await runGoogleTutor();
     }
 
     res.json({ result: finalAnswer });

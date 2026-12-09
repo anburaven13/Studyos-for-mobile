@@ -5,7 +5,7 @@ import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import rehypeRaw from 'rehype-raw';
-import { simulateAiResponse, extractTextFromDocument } from '../lib/aiService';
+import { simulateAiResponse, prepareMultimodalAttachments, type ChatImageAttachment } from '../lib/aiService';
 import { cn } from '../lib/utils';
 
 type Message = { id: string; role: 'user' | 'ai'; content: string; };
@@ -13,7 +13,7 @@ type Message = { id: string; role: 'user' | 'ai'; content: string; };
 export default function Workspace() {
   const [pdfFile, setPdfFile] = useState<File | null>(null);
   const [pdfUrl, setPdfUrl] = useState<string | null>(null);
-  const [pdfText, setPdfText] = useState<string>('');
+  const [pdfAttachments, setPdfAttachments] = useState<ChatImageAttachment[]>([]);
   const [isParsing, setIsParsing] = useState(false);
   const [messages, setMessages] = useState<Message[]>([
     { id: '1', role: 'ai', content: "Upload a PDF document to start chatting with it!" }
@@ -37,25 +37,27 @@ export default function Workspace() {
       return;
     }
 
+    if (pdfUrl) URL.revokeObjectURL(pdfUrl);
     setPdfFile(file);
     const objectUrl = URL.createObjectURL(file);
     setPdfUrl(objectUrl);
     
     setIsParsing(true);
     try {
-      const extractedText = await extractTextFromDocument(file);
-      setPdfText(extractedText);
-      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'ai', content: `I've finished reading "${file.name}". What would you like to know about it?` }]);
-      setIsParsing(false);
+      // Prepare PDF directly for native Gemini multimodal chat (zero OCR wait)
+      const prepared = await prepareMultimodalAttachments([file]);
+      setPdfAttachments(prepared);
+      setMessages(prev => [...prev, { id: Date.now().toString(), role: 'ai', content: `Ready! "${file.name}" is loaded. What would you like to know about it?` }]);
     } catch (error) {
-      console.error('Error parsing PDF:', error);
-      alert('Failed to parse PDF text.');
+      console.error('Error preparing PDF:', error);
+      alert('Failed to load PDF document.');
+    } finally {
       setIsParsing(false);
     }
   };
 
   const handleSend = async () => {
-    if (!input.trim()) return;
+    if (!input.trim() || pdfAttachments.length === 0) return;
 
     const userMessage: Message = { id: Date.now().toString(), role: 'user', content: input };
     const newMessages = [...messages, userMessage];
@@ -63,9 +65,9 @@ export default function Workspace() {
     setInput('');
     setIsTyping(true);
 
-    const systemPrompt = `You are an AI assistant that answers questions based on a provided document. Use the document context below to answer accurately. If the answer is not in the document, say so.\n\nDOCUMENT CONTEXT:\n${pdfText}`;
+    const systemPrompt = `You are an AI assistant that answers questions directly from the attached PDF document "${pdfFile?.name || 'document'}". Inspect all pages, diagrams, tables, and text visually and answer accurately. If the answer is not in the document, say so.`;
     
-    const aiResponseContent = await simulateAiResponse(newMessages, systemPrompt);
+    const aiResponseContent = await simulateAiResponse(newMessages, systemPrompt, undefined, undefined, pdfAttachments);
     const aiMessage: Message = { id: (Date.now() + 1).toString(), role: 'ai', content: aiResponseContent };
     
     setMessages(prev => [...prev, aiMessage]);
@@ -169,11 +171,11 @@ export default function Workspace() {
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => e.key === 'Enter' && handleSend()}
-                disabled={!pdfText && !isParsing}
+                disabled={pdfAttachments.length === 0 && !isParsing}
               />
               <button 
                 onClick={handleSend}
-                disabled={!input.trim() || isTyping || !pdfText}
+                disabled={!input.trim() || isTyping || pdfAttachments.length === 0}
                 className="w-10 h-10 flex-shrink-0 bg-primary text-primary-foreground rounded-lg flex items-center justify-center disabled:opacity-50 hover:opacity-90 transition-opacity"
               >
                 <Send className="w-4 h-4 ml-1" />

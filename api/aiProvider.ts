@@ -153,15 +153,28 @@ export async function generateWithGoogleFallback(
       ]
     : [...GOOGLE_MODELS_TO_TRY];
 
+  const hasPdfInlineData = options.contents.some(
+    (c) =>
+      Array.isArray(c?.parts) &&
+      c.parts.some((p: any) => p?.inlineData?.mimeType === 'application/pdf')
+  );
+
   const ordered = isExplicitSelection
     ? [requested!, ...baseOrder.filter((m) => m !== requested)]
     : baseOrder;
 
+  const compatibleModels = hasPdfInlineData
+    ? ordered.filter((m) => !m.toLowerCase().startsWith('gemma-'))
+    : ordered;
+  const candidatePool = compatibleModels.length > 0 ? compatibleModels : ordered;
+
   // Prefer models not currently in cooldown; keep cooled models at the tail as a last-ditch rescue.
   const now = Date.now();
-  const readyModels = ordered.filter((m, idx) => (isExplicitSelection && idx === 0) || (modelCooldownUntil.get(m) ?? 0) <= now);
-  const cooledModels = ordered.filter((m) => !readyModels.includes(m));
-  const models = readyModels.length > 0 ? [...readyModels, ...cooledModels] : ordered;
+  const readyModels = candidatePool.filter(
+    (m, idx) => (isExplicitSelection && idx === 0) || (modelCooldownUntil.get(m) ?? 0) <= now
+  );
+  const cooledModels = candidatePool.filter((m) => !readyModels.includes(m));
+  const models = readyModels.length > 0 ? [...readyModels, ...cooledModels] : candidatePool;
 
   const totalBudgetMs = options.totalBudgetMs ?? 38000;
   const deadline = Date.now() + totalBudgetMs;

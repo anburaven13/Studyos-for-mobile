@@ -120,38 +120,78 @@ export const compressImageForOcr = async (file: File, maxDimension = 1280, quali
   });
 };
 
+const readFileAsDataUrl = (file: File): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve((reader.result as string) || '');
+    reader.onerror = () => reject(new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+
+const renderPdfPagesToJpegs = async (file: File, maxPages = 6, quality = 0.65): Promise<ChatImageAttachment[]> => {
+  const arrayBuffer = await file.arrayBuffer();
+  const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
+  const numPages = Math.min(pdf.numPages, maxPages);
+  const pages: ChatImageAttachment[] = [];
+
+  for (let p = 1; p <= numPages; p++) {
+    const page = await pdf.getPage(p);
+    const viewport = page.getViewport({ scale: 1.4 });
+    const canvas = document.createElement('canvas');
+    const context = canvas.getContext('2d');
+    canvas.width = viewport.width;
+    canvas.height = viewport.height;
+    // @ts-ignore
+    await page.render({ canvasContext: context!, viewport } as any).promise;
+    pages.push({
+      base64Data: canvas.toDataURL('image/jpeg', quality),
+      mimeType: 'image/jpeg',
+      name: `${file.name} (p.${p})`,
+    });
+  }
+  return pages;
+};
+
+/**
+ * Prepares images and PDFs for direct single-pass multimodal Gemini/Gemma chat with ZERO OCR round-trip.
+ * Compact PDFs (<= 2.2 MB) are attached directly as application/pdf unless preferImagePages is true.
+ */
+export const prepareMultimodalAttachments = async (
+  files: File[],
+  preferImagePages = false
+): Promise<ChatImageAttachment[]> => {
+  const perPdfLimitBytes = files.length > 1 ? 1024 * 1024 : 2.2 * 1024 * 1024;
+  const maxPdfPages = files.length > 1 ? 3 : 6;
+  const results = await Promise.all(
+    files.map(async (file): Promise<ChatImageAttachment[]> => {
+      if (file.type === 'application/pdf') {
+        if (!preferImagePages && file.size <= perPdfLimitBytes) {
+          const base64Data = await readFileAsDataUrl(file);
+          return [{ base64Data, mimeType: 'application/pdf', name: file.name }];
+        }
+        return renderPdfPagesToJpegs(file, maxPdfPages, 0.65);
+      }
+      const maxDim = files.length >= 2 ? 1024 : 1280;
+      const quality = files.length >= 2 ? 0.70 : 0.75;
+      const base64Data = await compressImageForOcr(file, maxDim, quality);
+      return [{ base64Data, mimeType: 'image/jpeg', name: file.name }];
+    })
+  );
+  return results.flat().slice(0, 8);
+};
+
 export const extractTextFromDocument = async (file: File): Promise<string> => {
   try {
     if (file.type === 'application/pdf') {
-      const arrayBuffer = await file.arrayBuffer();
-      const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(arrayBuffer) }).promise;
+      const renderedPages = await renderPdfPagesToJpegs(file, 10, 0.55);
       let fullText = '';
-      
       const BATCH_SIZE = 3;
-      const numPages = Math.min(pdf.numPages, 10); // Limit to first 10 pages
 
-      for (let i = 1; i <= numPages; i += BATCH_SIZE) {
-        const imagesBatch = [];
-        const end = Math.min(i + BATCH_SIZE - 1, numPages);
-        for (let j = i; j <= end; j++) {
-          const page = await pdf.getPage(j);
-          const viewport = page.getViewport({ scale: 1.5 });
-          const canvas = document.createElement('canvas');
-          const context = canvas.getContext('2d');
-          canvas.width = viewport.width;
-          canvas.height = viewport.height;
-          
-          // @ts-ignore
-          await page.render({ canvasContext: context!, viewport: viewport } as any).promise;
-          const base64 = canvas.toDataURL('image/jpeg', 0.5);
-          imagesBatch.push({ base64Data: base64, mimeType: 'image/jpeg' });
-        }
-
+      for (let i = 0; i < renderedPages.length; i += BATCH_SIZE) {
+        const imagesBatch = renderedPages.slice(i, i + BATCH_SIZE);
         const response = await apiFetch('/api/ai/gemini-vision', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ images: imagesBatch })
         });
 
@@ -186,14 +226,7 @@ export const extractTextFromDocument = async (file: File): Promise<string> => {
 };
 
 export const compressImagesForChat = async (files: File[]): Promise<ChatImageAttachment[]> => {
-  const maxDim = files.length >= 2 ? 1024 : 1280;
-  const quality = files.length >= 2 ? 0.70 : 0.75;
-  return Promise.all(
-    files.map(async (file) => {
-      const base64Data = await compressImageForOcr(file, maxDim, quality);
-      return { base64Data, mimeType: 'image/jpeg', name: file.name };
-    })
-  );
+  return prepareMultimodalAttachments(files, false);
 };
 
 export const extractTextFromMultipleDocuments = async (files: File[]): Promise<string> => {
