@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Sparkles, RotateCw, CheckCircle2, Brain, Flame, Calendar, Award } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
 import { 
   Rating, 
   State, 
@@ -26,6 +27,7 @@ export default function SpacedReviewModal({
   cards,
   onUpdateCards,
 }: SpacedReviewModalProps) {
+  const shouldReduceMotion = useReducedMotion();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
   const [sessionCards, setSessionCards] = useState<StudyCard[]>([]);
@@ -71,20 +73,31 @@ export default function SpacedReviewModal({
 
   if (sessionCards.length === 0 || !currentCard) {
     return (
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
-        <div className="w-full max-w-md bg-card border rounded-2xl p-6 text-center shadow-xl">
-          <Brain className="w-12 h-12 text-primary mx-auto mb-3 opacity-80" />
-          <h3 className="text-xl font-semibold mb-2">No Cards Available</h3>
-          <p className="text-sm text-muted-foreground mb-6">
-            Generate flashcards from your note first before starting an FSRS review session.
-          </p>
-          <button 
-            onClick={onClose}
-            className="w-full py-2.5 px-4 bg-primary text-primary-foreground font-medium rounded-lg hover:opacity-90 transition-opacity"
-          >
-            Back to Notes
-          </button>
-        </div>
+      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 backdrop-blur-sm">
+        <motion.div
+          initial={shouldReduceMotion ? { opacity: 0 } : { scale: 0.96, opacity: 0 }}
+          animate={shouldReduceMotion ? { opacity: 1 } : { scale: 1, opacity: 1 }}
+          transition={
+            shouldReduceMotion
+              ? { duration: 0.15 }
+              : { type: 'spring', stiffness: 380, damping: 28 }
+          }
+          className="w-full max-w-md glass-strong rounded-[28px] p-6 text-center overflow-hidden"
+        >
+          <div className="relative z-10">
+            <Brain className="w-12 h-12 text-primary mx-auto mb-3 opacity-80" />
+            <h3 className="text-xl font-semibold mb-2">No Cards Available</h3>
+            <p className="text-sm text-muted-foreground mb-6">
+              Generate flashcards from your note first before starting an FSRS review session.
+            </p>
+            <button 
+              onClick={onClose}
+              className="w-full py-2.5 px-4 bg-primary text-primary-foreground font-medium rounded-lg hover:opacity-90 transition-opacity"
+            >
+              Back to Notes
+            </button>
+          </div>
+        </motion.div>
       </div>
     );
   }
@@ -141,8 +154,17 @@ export default function SpacedReviewModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-md animate-in fade-in duration-200">
-      <div className="relative w-full max-w-2xl bg-card border border-white/10 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 backdrop-blur-sm">
+      <motion.div
+        initial={shouldReduceMotion ? { opacity: 0 } : { scale: 0.96, opacity: 0 }}
+        animate={shouldReduceMotion ? { opacity: 1 } : { scale: 1, opacity: 1 }}
+        transition={
+          shouldReduceMotion
+            ? { duration: 0.15 }
+            : { type: 'spring', stiffness: 380, damping: 28 }
+        }
+        className="relative w-full max-w-2xl glass-strong rounded-[28px] overflow-hidden flex flex-col max-h-[90vh]"
+      >
         
         {/* Header */}
         <div className="p-4 sm:p-5 border-b flex items-center justify-between bg-muted/20">
@@ -315,7 +337,7 @@ export default function SpacedReviewModal({
             </div>
           </>
         )}
-      </div>
+      </motion.div>
     </div>
   );
 }

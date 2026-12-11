@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { useTheme } from './ThemeProvider';
 import { cn } from '../lib/utils';
+import { motion, useReducedMotion } from 'motion/react';
 
 interface CommandPaletteProps {
   onOpenMathGrapher?: () => void;
@@ -39,6 +40,7 @@ interface DialItem {
 }
 
 export default function CommandPalette({ onOpenMathGrapher }: CommandPaletteProps) {
+  const shouldReduceMotion = useReducedMotion();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
   const [hoveredTile, setHoveredTile] = useState<DialItem | null>(null);
@@ -329,20 +331,24 @@ export default function CommandPalette({ onOpenMathGrapher }: CommandPaletteProp
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 backdrop-blur-md select-none overflow-y-auto animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 backdrop-blur-sm select-none overflow-y-auto"
       onClick={() => setOpen(false)}
     >
-      {/* Soft Vignette across screen edges */}
-      <div className="absolute inset-0 pointer-events-none bg-[radial-gradient(ellipse_at_center,_transparent_20%,_rgba(0,0,0,0.45)_100%)]" />
-
       {/* Main Glass HUD Container */}
-      <div 
+      <motion.div
+        initial={shouldReduceMotion ? { opacity: 0 } : { scale: 0.96, opacity: 0 }}
+        animate={shouldReduceMotion ? { opacity: 1 } : { scale: 1, opacity: 1 }}
+        transition={
+          shouldReduceMotion
+            ? { duration: 0.15 }
+            : { type: 'spring', stiffness: 380, damping: 28 }
+        }
         className="relative z-10 flex flex-col items-center w-full max-w-2xl my-auto"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Search Bar (Liquid Glass Capsule) */}
-        <div className="w-full max-w-md mx-auto mb-5 flex items-center px-4 py-2.5 rounded-full border border-white/20 bg-white/[0.03] backdrop-blur-xl backdrop-saturate-150 shadow-[inset_0_1px_1px_rgba(255,255,255,0.35),0_8px_32px_rgba(0,0,0,0.3)] transition-all focus-within:border-white/50 focus-within:bg-white/[0.06]">
-          <Search className="w-4 h-4 text-white/70 mr-3 flex-shrink-0" />
+        <div className="w-full max-w-md mx-auto mb-5 flex items-center px-4 py-2.5 rounded-full glass-strong transition-all">
+          <Search className="w-4 h-4 text-muted-foreground mr-3 flex-shrink-0" />
           <input
             ref={inputRef}
             type="text"
@@ -352,13 +358,13 @@ export default function CommandPalette({ onOpenMathGrapher }: CommandPaletteProp
               setSelectedIndex(0);
             }}
             placeholder="Type a command, page, or question..."
-            className="w-full bg-transparent outline-none text-sm placeholder:text-white/40 text-white font-normal"
+            className="w-full bg-transparent outline-none text-sm placeholder:text-muted-foreground text-foreground font-normal"
             autoFocus
           />
           {search ? (
             <button
               onClick={() => setSearch('')}
-              className="p-1 text-white/50 hover:text-white text-xs transition-colors"
+              className="p-1 text-muted-foreground hover:text-foreground text-xs transition-colors"
               title="Clear search"
             >
               <X className="w-3.5 h-3.5" />
@@ -366,7 +372,7 @@ export default function CommandPalette({ onOpenMathGrapher }: CommandPaletteProp
           ) : (
             <button
               onClick={() => setOpen(false)}
-              className="flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/20 text-[10px] font-mono text-white/80 hover:text-white transition-all cursor-pointer shadow-sm active:scale-95"
+              className="flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-foreground/10 hover:bg-foreground/15 border border-foreground/15 text-[10px] font-mono text-foreground/80 hover:text-foreground transition-all cursor-pointer shadow-sm active:scale-95"
               title="Close (Esc)"
               aria-label="Close command palette"
             >
@@ -378,7 +384,7 @@ export default function CommandPalette({ onOpenMathGrapher }: CommandPaletteProp
 
         {/* VIEW 1: SEARCH RESULTS (When query is active) */}
         {search.trim().length > 0 ? (
-          <div className="w-full max-w-lg bg-black/40 border border-white/20 rounded-2xl shadow-2xl backdrop-blur-2xl backdrop-saturate-150 p-2 max-h-[380px] overflow-y-auto animate-in fade-in zoom-in-95 duration-150">
+          <div className="w-full max-w-lg glass-strong rounded-[28px] p-2 max-h-[380px] overflow-y-auto">
             {filteredItems.length > 0 ? (
               <div className="space-y-1">
                 {filteredItems.map((item, idx) => {
@@ -392,32 +398,32 @@ export default function CommandPalette({ onOpenMathGrapher }: CommandPaletteProp
                       className={cn(
                         "w-full flex items-center px-4 py-3 rounded-xl text-left transition-all cursor-pointer",
                         isSelected 
-                          ? "bg-white/[0.12] border border-white/30 shadow-md scale-[1.01] text-white" 
-                          : "hover:bg-white/[0.05] border border-transparent text-white/70"
+                          ? "bg-foreground/10 border border-foreground/20 shadow-md scale-[1.01] text-foreground" 
+                          : "hover:bg-foreground/5 border border-transparent text-foreground/80"
                       )}
                     >
-                      <div className="p-2 rounded-lg bg-white/[0.05] border border-white/15 mr-3.5 text-white">
+                      <div className="p-2 rounded-lg bg-foreground/5 border border-foreground/10 mr-3.5 text-foreground">
                         <Icon className="w-5 h-5" />
                       </div>
                       <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-white truncate">{item.title}</p>
-                        <p className="text-xs text-white/50 truncate">{item.desc}</p>
+                        <p className="text-sm font-medium text-foreground truncate">{item.title}</p>
+                        <p className="text-xs text-muted-foreground truncate">{item.desc}</p>
                       </div>
-                      <ArrowRight className="w-4 h-4 text-white/40 ml-2" />
+                      <ArrowRight className="w-4 h-4 text-muted-foreground ml-2" />
                     </button>
                   );
                 })}
               </div>
             ) : (
               <div className="py-8 text-center px-4">
-                <p className="text-sm text-white/60 mb-3">No direct matching commands found.</p>
+                <p className="text-sm text-muted-foreground mb-3">No direct matching commands found.</p>
                 <button
                   onClick={() => executeAction(() => navigate(`/app/tutor?prompt=${encodeURIComponent(search)}`))}
-                  className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.15] border border-white/20 text-white text-sm font-medium transition-all"
+                  className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-foreground/10 hover:bg-foreground/15 border border-foreground/15 text-foreground text-sm font-medium transition-all"
                 >
-                  <Sparkles className="w-4 h-4 text-white" />
+                  <Sparkles className="w-4 h-4 text-primary" />
                   <span>Ask AI Tutor: "{search}"</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-white/70" />
+                  <ArrowRight className="w-3.5 h-3.5 text-muted-foreground" />
                 </button>
               </div>
             )}
@@ -551,7 +557,7 @@ export default function CommandPalette({ onOpenMathGrapher }: CommandPaletteProp
             );
           })}
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 }

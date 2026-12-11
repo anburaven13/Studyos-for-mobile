@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Play, Square, Timer, ChevronDown } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import { cn } from '../../lib/utils';
-import { apiUrl } from '../../lib/api';
 
 export default function StudyTimer() {
   const location = useLocation();
@@ -67,7 +66,7 @@ export default function StudyTimer() {
         if (token) {
           try {
             const today = new Date().toISOString().split('T')[0];
-            await fetch(apiUrl('/api/study_sessions'), {
+            await fetch('/api/study_sessions', {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
@@ -110,13 +109,13 @@ export default function StudyTimer() {
     return (
       <div className={cn(
         "fixed z-40 transition-all duration-300",
-        isMessages ? "bottom-[140px] right-3 md:bottom-6 md:right-6" : "bottom-[80px] right-3 md:bottom-6 md:right-6"
+        isMessages ? "bottom-[calc(140px+env(safe-area-inset-bottom))] right-3 md:bottom-6 md:right-6" : "bottom-[calc(88px+env(safe-area-inset-bottom))] right-3 md:bottom-6 md:right-6"
       )}>
         <button
           onClick={() => setIsMinimized(false)}
           className={cn(
-            "flex items-center space-x-1.5 px-3 py-2 rounded-full bg-card/95 border shadow-xl backdrop-blur-xl text-xs font-mono transition-all hover:scale-105 active:scale-95",
-            isRunning ? "border-primary text-primary shadow-primary/20" : "border-border/80 text-muted-foreground"
+            "flex items-center space-x-1.5 px-3 py-2 rounded-full glass text-xs font-mono transition-all hover:scale-105 active:scale-95",
+            isRunning ? "ring-1 ring-primary/50 text-primary" : "text-muted-foreground hover:text-foreground"
           )}
           title="Open Study Timer"
         >
@@ -133,9 +132,9 @@ export default function StudyTimer() {
   // Expanded View
   return (
     <div className={cn(
-      "fixed z-40 flex items-center space-x-2.5 bg-card/95 border shadow-2xl rounded-full px-3.5 py-2 backdrop-blur-xl transition-all duration-300",
-      isMessages ? "bottom-[140px] right-3 md:bottom-6 md:right-6" : "bottom-[80px] right-3 md:bottom-6 md:right-6",
-      isRunning ? "border-primary/50 shadow-primary/20" : "border-border/80"
+      "fixed z-40 flex items-center space-x-2.5 glass rounded-full px-3.5 py-2 transition-all duration-300",
+      isMessages ? "bottom-[calc(140px+env(safe-area-inset-bottom))] right-3 md:bottom-6 md:right-6" : "bottom-[calc(88px+env(safe-area-inset-bottom))] right-3 md:bottom-6 md:right-6",
+      isRunning && "ring-1 ring-primary/40"
     )}>
       <div className={cn(
         "font-mono font-medium text-base md:text-lg w-14 md:w-16 text-center tabular-nums transition-colors",

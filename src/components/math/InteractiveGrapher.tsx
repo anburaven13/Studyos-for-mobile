@@ -3,6 +3,7 @@ import { Mafs, Coordinates, Plot, Theme } from 'mafs';
 import 'mafs/core.css';
 import 'mafs/font.css';
 import { X, Sliders, LineChart, Sparkles, HelpCircle, RotateCcw } from 'lucide-react';
+import { motion, useReducedMotion } from 'motion/react';
 
 interface InteractiveGrapherProps {
   isOpen: boolean;
@@ -17,6 +18,7 @@ export default function InteractiveGrapher({
   onClose,
   initialEquation,
 }: InteractiveGrapherProps) {
+  const shouldReduceMotion = useReducedMotion();
   const [preset, setPreset] = useState<PresetType>('sine');
   const [a, setA] = useState<number>(1);
   const [b, setB] = useState<number>(1);
@@ -88,11 +90,18 @@ export default function InteractiveGrapher({
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/75 backdrop-blur-md animate-in fade-in duration-200"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/30 backdrop-blur-sm"
       onClick={onClose}
     >
-      <div 
-        className="relative w-full max-w-4xl bg-card border border-white/10 rounded-2xl shadow-2xl overflow-hidden flex flex-col max-h-[95vh]"
+      <motion.div
+        initial={shouldReduceMotion ? { opacity: 0 } : { scale: 0.96, opacity: 0 }}
+        animate={shouldReduceMotion ? { opacity: 1 } : { scale: 1, opacity: 1 }}
+        transition={
+          shouldReduceMotion
+            ? { duration: 0.15 }
+            : { type: 'spring', stiffness: 380, damping: 28 }
+        }
+        className="relative w-full max-w-4xl glass-strong rounded-[28px] overflow-hidden flex flex-col max-h-[95vh]"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -296,7 +305,7 @@ export default function InteractiveGrapher({
             </p>
           </div>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 }

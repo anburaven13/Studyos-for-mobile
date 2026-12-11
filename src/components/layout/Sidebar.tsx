@@ -52,10 +52,10 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
         />
       )}
       <div className={cn(
-        "w-64 border-r bg-card shadow-sm h-screen flex flex-col fixed left-0 top-0 z-50 transition-transform duration-300 ease-in-out",
+        "w-64 md:w-60 border-r md:border-r-0 bg-card md:bg-transparent md:glass shadow-sm h-screen md:h-[calc(100vh-24px)] flex flex-col fixed left-0 top-0 md:left-3 md:top-3 md:rounded-[28px] z-50 transition-transform duration-300 ease-in-out overflow-hidden",
         isOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
       )}>
-        <div className="h-16 flex items-center px-6 border-b relative">
+        <div className="h-16 flex items-center px-6 border-b md:border-white/10 relative z-10">
           <span className="font-bold text-lg tracking-tight flex items-center space-x-2">
             <img src="/favicon.svg" alt="StudyOS" className="w-6 h-6 rounded-md object-contain shadow-sm border border-white/10" />
             <span>StudyOS</span>
@@ -154,7 +154,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
           </NavLink>
         </div>
 
-        <div className="p-4 border-t relative">
+        <div className="p-4 border-t md:border-white/10 relative z-10">
           <NavLink 
             to="/app/settings"
             onClick={onClose}

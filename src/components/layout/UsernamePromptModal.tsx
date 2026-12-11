@@ -1,11 +1,11 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../lib/AuthContext';
-import { motion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { AtSign, Loader2, ArrowRight, User } from 'lucide-react';
-import { apiUrl } from '../../lib/api';
 
 export default function UsernamePromptModal() {
   const { user, token, updateUser } = useAuth();
+  const shouldReduceMotion = useReducedMotion();
   const [username, setUsername] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -30,7 +30,7 @@ export default function UsernamePromptModal() {
     setError('');
 
     try {
-      const res = await fetch(apiUrl('/api/user/username'), {
+      const res = await fetch('/api/user/username', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -55,11 +55,16 @@ export default function UsernamePromptModal() {
   };
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-background/80 backdrop-blur-md p-4">
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/30 backdrop-blur-sm p-4">
       <motion.div
-        initial={{ scale: 0.9, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        className="w-full max-w-md bg-card border border-border p-8 rounded-3xl shadow-2xl overflow-hidden relative"
+        initial={shouldReduceMotion ? { opacity: 0 } : { scale: 0.96, opacity: 0 }}
+        animate={shouldReduceMotion ? { opacity: 1 } : { scale: 1, opacity: 1 }}
+        transition={
+          shouldReduceMotion
+            ? { duration: 0.15 }
+            : { type: 'spring', stiffness: 380, damping: 28 }
+        }
+        className="w-full max-w-md glass-strong p-8 rounded-[28px] overflow-hidden relative"
       >
         <div className="absolute top-0 right-0 w-64 h-64 bg-primary/20 blur-[100px] rounded-full pointer-events-none"></div>
         <div className="absolute -bottom-32 -left-32 w-64 h-64 bg-blue-500/20 blur-[100px] rounded-full pointer-events-none"></div>
