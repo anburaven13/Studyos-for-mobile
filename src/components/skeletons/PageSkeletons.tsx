@@ -63,9 +63,18 @@ export function DashboardSkeleton() {
  */
 export function NotesSkeleton() {
   return (
-    <div className="flex-1 flex flex-col md:flex-row h-[calc(100vh-3.5rem)] md:h-screen overflow-hidden p-4 md:p-6 gap-4 animate-in fade-in duration-300">
-      {/* Left List Pane */}
-      <div className="w-full md:w-80 border border-white/10 rounded-2xl p-4 bg-card/60 backdrop-blur-xl flex flex-col space-y-4 shrink-0">
+    <div className="flex-1 flex flex-col md:flex-row h-[calc(100dvh-3.5rem)] md:h-[100dvh] overflow-hidden md:p-8 max-w-6xl mx-auto w-full gap-0 md:gap-4 animate-in fade-in duration-300">
+      {/* Mobile Segmented Bar Skeleton */}
+      <div className="flex md:hidden items-center justify-between px-3 py-2.5 border-b border-border/60 bg-card/80 flex-shrink-0">
+        <Skeleton className="h-8 w-48 rounded-xl" />
+        <div className="flex items-center gap-1.5">
+          <Skeleton className="h-8 w-8 rounded-lg" />
+          <Skeleton className="h-8 w-16 rounded-lg" />
+        </div>
+      </div>
+
+      {/* Left List Pane (desktop master-detail) */}
+      <div className="hidden md:flex w-72 border border-white/10 rounded-2xl p-4 bg-card/60 backdrop-blur-xl flex-col space-y-4 shrink-0">
         <div className="flex items-center justify-between pb-2 border-b border-white/5">
           <Skeleton className="h-6 w-20 rounded-lg" />
           <Skeleton className="h-8 w-24 rounded-full" />
@@ -82,12 +91,12 @@ export function NotesSkeleton() {
       </div>
 
       {/* Right Editor Pane */}
-      <div className="flex-1 border border-white/10 rounded-2xl p-6 bg-card/60 backdrop-blur-xl flex flex-col space-y-4">
+      <div className="flex-1 border-0 md:border md:border-white/10 md:rounded-2xl p-4 md:p-6 bg-card/60 backdrop-blur-xl flex flex-col space-y-4">
         <div className="flex items-center justify-between pb-4 border-b border-white/10">
-          <Skeleton className="h-8 w-64 rounded-xl" />
+          <Skeleton className="h-8 w-52 md:w-64 rounded-xl" />
           <div className="flex space-x-2">
-            <Skeleton className="h-9 w-24 rounded-full" />
-            <Skeleton className="h-9 w-28 rounded-full" />
+            <Skeleton className="h-9 w-20 md:w-24 rounded-full" />
+            <Skeleton className="h-9 w-24 md:w-28 rounded-full hidden sm:block" />
           </div>
         </div>
         <div className="space-y-3 pt-2">
