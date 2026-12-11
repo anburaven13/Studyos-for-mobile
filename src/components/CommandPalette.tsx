@@ -1,27 +1,27 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { 
-  Search, 
-  LayoutDashboard, 
-  BookOpen, 
-  Bot, 
-  Target, 
-  Calendar, 
-  CheckSquare, 
-  FolderGit2, 
-  MessageSquare, 
-  Dna, 
-  Settings, 
-  PlusCircle, 
-  Sparkles, 
-  SunMoon, 
+import {
+  Search,
+  LayoutDashboard,
+  BookOpen,
+  Bot,
+  Target,
+  Calendar,
+  CheckSquare,
+  FolderGit2,
+  MessageSquare,
+  Dna,
+  Settings,
+  PlusCircle,
+  Sparkles,
+  SunMoon,
   LineChart,
   ArrowRight,
-  X
+  X,
 } from 'lucide-react';
 import { useTheme } from './ThemeProvider';
 import { cn } from '../lib/utils';
-import { motion, useReducedMotion } from 'motion/react';
+import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 
 interface CommandPaletteProps {
   onOpenMathGrapher?: () => void;
@@ -33,247 +33,368 @@ interface DialItem {
   label: string;
   fullTitle: string;
   desc: string;
-  icon: React.ComponentType<{ className?: string }>;
-  angle: number; // degrees
+  icon: React.ComponentType<{ className?: string; size?: number; strokeWidth?: number }>;
+  angle: number;
   action: () => void;
   keywords: string[];
+}
+
+interface FallbackAction {
+  id: string;
+  title: string;
+  desc: string;
+  icon: React.ComponentType<{ className?: string; size?: number; strokeWidth?: number }>;
+  action: () => void;
+}
+
+const WHEEL_VIEWBOX = 520;
+const WHEEL_CENTER = WHEEL_VIEWBOX / 2;
+const INNER_RADIUS = 112;
+const OUTER_RADIUS = 232;
+const WEDGE_GAP_DEG = 2.4;
+const SECTOR_SPAN_DEG = 45;
+const ICON_RADIUS = 166;
+const BADGE_RADIUS = 212;
+const SELECT_OUTWARD_PX = 10;
+
+const LOW_BLUR_GLASS_STYLE: React.CSSProperties = {
+  backdropFilter: 'blur(2.5px) saturate(1.8) brightness(1.04)',
+  WebkitBackdropFilter: 'blur(2.5px) saturate(1.8) brightness(1.04)',
+};
+
+function polarToCartesian(cx: number, cy: number, radius: number, angleDeg: number) {
+  const rad = (angleDeg * Math.PI) / 180;
+  return {
+    x: cx + radius * Math.cos(rad),
+    y: cy + radius * Math.sin(rad),
+  };
+}
+
+/**
+ * Builds an annular sector path from innerRadius to outerRadius centered around `centerDeg`.
+ */
+function buildWedgePath(
+  cx: number,
+  cy: number,
+  innerRadius: number,
+  outerRadius: number,
+  centerDeg: number
+): string {
+  const halfSpan = SECTOR_SPAN_DEG / 2 - WEDGE_GAP_DEG;
+  const startDeg = centerDeg - halfSpan;
+  const endDeg = centerDeg + halfSpan;
+
+  const outerStart = polarToCartesian(cx, cy, outerRadius, startDeg);
+  const outerEnd = polarToCartesian(cx, cy, outerRadius, endDeg);
+  const innerEnd = polarToCartesian(cx, cy, innerRadius, endDeg);
+  const innerStart = polarToCartesian(cx, cy, innerRadius, startDeg);
+
+  return [
+    `M ${outerStart.x.toFixed(3)} ${outerStart.y.toFixed(3)}`,
+    `A ${outerRadius} ${outerRadius} 0 0 1 ${outerEnd.x.toFixed(3)} ${outerEnd.y.toFixed(3)}`,
+    `L ${innerEnd.x.toFixed(3)} ${innerEnd.y.toFixed(3)}`,
+    `A ${innerRadius} ${innerRadius} 0 0 0 ${innerStart.x.toFixed(3)} ${innerStart.y.toFixed(3)}`,
+    'Z',
+  ].join(' ');
+}
+
+/**
+ * Computes GTA-style directional wedge index (0..7) relative to wheel center.
+ * Distances inside 20% of wheel width return null (deadzone inside center hub).
+ */
+function getDirectionalWedgeIndex(
+  clientX: number,
+  clientY: number,
+  rect: DOMRect
+): number | null {
+  const cx = rect.left + rect.width / 2;
+  const cy = rect.top + rect.height / 2;
+  const dx = clientX - cx;
+  const dy = clientY - cy;
+  const dist = Math.hypot(dx, dy);
+
+  if (dist < rect.width * 0.2) {
+    return null;
+  }
+
+  const angleDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+  const index = Math.floor(((angleDeg + 90 + 22.5 + 360) % 360) / 45) % 8;
+  return index;
 }
 
 export default function CommandPalette({ onOpenMathGrapher }: CommandPaletteProps) {
   const shouldReduceMotion = useReducedMotion();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
-  const [hoveredTile, setHoveredTile] = useState<DialItem | null>(null);
-  const [selectedIndex, setSelectedIndex] = useState<number>(0);
-  const [isMobile, setIsMobile] = useState(false);
+  const [selectedWedgeIndex, setSelectedWedgeIndex] = useState<number | null>(null);
+  const [fallbackSelectedIndex, setFallbackSelectedIndex] = useState<number>(0);
+
   const inputRef = useRef<HTMLInputElement>(null);
+  const wheelRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const { theme, setTheme } = useTheme();
 
-  // Detect mobile viewport
-  useEffect(() => {
-    const checkMobile = () => setIsMobile(window.innerWidth < 640);
-    checkMobile();
-    window.addEventListener('resize', checkMobile);
-    return () => window.removeEventListener('resize', checkMobile);
-  }, []);
-
-  // 8 Pure Monochrome Radial Items
-  const dialItems: DialItem[] = useMemo(() => [
-    {
-      id: 'tutor',
-      num: '1',
-      label: 'AI Tutor',
-      fullTitle: 'AI Tutor 24/7 Chat',
-      desc: 'Ask homework, syllabus, and study questions',
-      icon: Bot,
-      angle: -90, // Top / 12 o'clock
-      action: () => navigate('/app/tutor'),
-      keywords: ['tutor', 'ai', 'chat', 'ask', 'question', 'help', 'doubt']
-    },
-    {
-      id: 'math',
-      num: '2',
-      label: 'Math Grapher',
-      fullTitle: 'Interactive Math & Function Grapher',
-      desc: 'Plot 2D mathematical curves with dynamic parameter sliders',
-      icon: LineChart,
-      angle: -45, // Top-Right / 1:30
-      action: () => {
-        if (onOpenMathGrapher) {
-          onOpenMathGrapher();
-        } else {
-          window.dispatchEvent(new CustomEvent('studyos:open-math-grapher'));
-        }
+  // 8 Radial Wheel Items clockwise from top (-90 deg)
+  const dialItems: DialItem[] = useMemo(
+    () => [
+      {
+        id: 'tutor',
+        num: '1',
+        label: 'AI Tutor',
+        fullTitle: 'AI Tutor 24/7 Chat',
+        desc: 'Ask homework, syllabus, and study questions',
+        icon: Bot,
+        angle: -90,
+        action: () => navigate('/app/tutor'),
+        keywords: ['tutor', 'ai', 'chat', 'ask', 'question', 'help', 'doubt'],
       },
-      keywords: ['math', 'grapher', 'graph', 'plot', 'formula', 'curve', 'sine', 'stem', 'mafs']
-    },
-    {
-      id: 'notes',
-      num: '3',
-      label: 'Notes & FSRS',
-      fullTitle: 'Notes & Spaced Repetition',
-      desc: 'Study notes and smart FSRS flashcard reviews',
-      icon: BookOpen,
-      angle: 0, // Right / 3 o'clock
-      action: () => navigate('/app/notes'),
-      keywords: ['notes', 'flashcards', 'fsrs', 'review', 'deck', 'cards', 'spaced']
-    },
-    {
-      id: 'routines',
-      num: '4',
-      label: 'Routines',
-      fullTitle: 'Daily Routines & Habits',
-      desc: 'Track consistent daily study streaks and routines',
-      icon: CheckSquare,
-      angle: 45, // Bottom-Right / 4:30
-      action: () => navigate('/app/routines'),
-      keywords: ['routines', 'habits', 'streak', 'daily', 'checklist', 'routine']
-    },
-    {
-      id: 'exams',
-      num: '5',
-      label: 'Exam Hub',
-      fullTitle: 'Exams & Timetables',
-      desc: 'Exam dates, countdowns, and Last-Minute Mode',
-      icon: Target,
-      angle: 90, // Bottom / 6 o'clock
-      action: () => navigate('/app/exams'),
-      keywords: ['exam', 'exams', 'hub', 'countdown', 'test', 'last-minute', 'schedule']
-    },
-    {
-      id: 'planner',
-      num: '6',
-      label: 'Planner',
-      fullTitle: 'Weekly Study Planner',
-      desc: 'Schedule study blocks and track homework assignments',
-      icon: Calendar,
-      angle: 135, // Bottom-Left / 7:30
-      action: () => navigate('/app/planner'),
-      keywords: ['planner', 'calendar', 'homework', 'timetable', 'week', 'schedule']
-    },
-    {
-      id: 'workspace',
-      num: '7',
-      label: 'Workspace',
-      fullTitle: 'PDF Workspace Q&A',
-      desc: 'Extract knowledge and chat with uploaded textbooks and PDFs',
-      icon: FolderGit2,
-      angle: 180, // Left / 9 o'clock
-      action: () => navigate('/app/workspace'),
-      keywords: ['workspace', 'pdf', 'document', 'upload', 'textbook', 'syllabus']
-    },
-    {
-      id: 'genome',
-      num: '8',
-      label: 'Genome',
-      fullTitle: 'Knowledge Genome & Analytics',
-      desc: 'Visualize cognitive mastery, retention scores, and learning stats',
-      icon: Dna,
-      angle: 225, // Top-Left / 10:30
-      action: () => navigate('/app/genome'),
-      keywords: ['genome', 'dna', 'stats', 'analytics', 'mastery', 'knowledge', 'progress']
-    }
-  ], [navigate, onOpenMathGrapher]);
+      {
+        id: 'math',
+        num: '2',
+        label: 'Math Grapher',
+        fullTitle: 'Interactive Math & Function Grapher',
+        desc: 'Plot 2D mathematical curves with parameter sliders',
+        icon: LineChart,
+        angle: -45,
+        action: () => {
+          if (onOpenMathGrapher) {
+            onOpenMathGrapher();
+          } else {
+            window.dispatchEvent(new CustomEvent('studyos:open-math-grapher'));
+          }
+        },
+        keywords: ['math', 'grapher', 'graph', 'plot', 'formula', 'curve', 'sine', 'stem', 'mafs'],
+      },
+      {
+        id: 'notes',
+        num: '3',
+        label: 'Notes & FSRS',
+        fullTitle: 'Notes & Spaced Repetition',
+        desc: 'Study notes and smart FSRS flashcard reviews',
+        icon: BookOpen,
+        angle: 0,
+        action: () => navigate('/app/notes'),
+        keywords: ['notes', 'flashcards', 'fsrs', 'review', 'deck', 'cards', 'spaced'],
+      },
+      {
+        id: 'routines',
+        num: '4',
+        label: 'Routines',
+        fullTitle: 'Daily Routines & Habits',
+        desc: 'Track consistent daily study streaks and routines',
+        icon: CheckSquare,
+        angle: 45,
+        action: () => navigate('/app/routines'),
+        keywords: ['routines', 'habits', 'streak', 'daily', 'checklist', 'routine'],
+      },
+      {
+        id: 'exams',
+        num: '5',
+        label: 'Exam Hub',
+        fullTitle: 'Exams & Timetables',
+        desc: 'Exam dates, countdowns, and Last-Minute Mode',
+        icon: Target,
+        angle: 90,
+        action: () => navigate('/app/exams'),
+        keywords: ['exam', 'exams', 'hub', 'countdown', 'test', 'last-minute', 'schedule'],
+      },
+      {
+        id: 'planner',
+        num: '6',
+        label: 'Planner',
+        fullTitle: 'Weekly Study Planner',
+        desc: 'Schedule study blocks and track homework tasks',
+        icon: Calendar,
+        angle: 135,
+        action: () => navigate('/app/planner'),
+        keywords: ['planner', 'calendar', 'homework', 'timetable', 'week', 'schedule'],
+      },
+      {
+        id: 'workspace',
+        num: '7',
+        label: 'Workspace',
+        fullTitle: 'PDF Workspace Q&A',
+        desc: 'Extract knowledge and chat with PDFs and notes',
+        icon: FolderGit2,
+        angle: 180,
+        action: () => navigate('/app/workspace'),
+        keywords: ['workspace', 'pdf', 'document', 'upload', 'textbook', 'syllabus'],
+      },
+      {
+        id: 'genome',
+        num: '8',
+        label: 'Genome',
+        fullTitle: 'Knowledge Genome & Analytics',
+        desc: 'Visualize mastery, retention scores, and stats',
+        icon: Dna,
+        angle: 225,
+        action: () => navigate('/app/genome'),
+        keywords: ['genome', 'dna', 'stats', 'analytics', 'mastery', 'knowledge', 'progress'],
+      },
+    ],
+    [navigate, onOpenMathGrapher]
+  );
 
-  // Additional searchable actions (Pure Monochrome)
-  const extraActions = useMemo(() => [
-    {
-      id: 'theme',
-      label: 'Toggle Dark / Light Theme',
-      desc: `Switch theme mode (currently ${theme})`,
-      icon: SunMoon,
-      action: () => setTheme(theme === 'dark' ? 'light' : 'dark'),
-      keywords: ['theme', 'dark', 'light', 'mode', 'color']
-    },
-    {
-      id: 'settings',
-      label: 'Settings',
-      desc: 'Manage account, username, and security profile',
-      icon: Settings,
-      action: () => navigate('/app/settings'),
-      keywords: ['settings', 'account', 'profile', 'username', 'security', 'password']
-    },
-    {
-      id: 'messages',
-      label: 'Messages',
-      desc: 'Peer messaging and academic file attachments',
-      icon: MessageSquare,
-      action: () => navigate('/app/messages'),
-      keywords: ['messages', 'chat', 'friends', 'dm', 'peer', 'social']
-    },
-    {
-      id: 'dashboard',
-      label: 'Dashboard Overview',
-      desc: 'Main StudyOS productivity home',
-      icon: LayoutDashboard,
-      action: () => navigate('/app'),
-      keywords: ['dashboard', 'home', 'overview', 'main']
-    },
-    {
-      id: 'add-exam',
-      label: 'Add Exam / Countdown',
-      desc: 'Quickly create a new exam countdown',
-      icon: PlusCircle,
-      action: () => navigate('/app/exams'),
-      keywords: ['add', 'new', 'exam', 'create']
-    }
-  ], [navigate, setTheme, theme]);
+  // Quick actions + additional searchable fallback commands
+  const extraActions = useMemo(
+    () => [
+      {
+        id: 'theme',
+        label: theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+        shortLabel: 'Toggle Dark/Light Theme',
+        desc: `Toggle Dark/Light Theme (currently ${theme})`,
+        icon: SunMoon,
+        action: () => setTheme(theme === 'dark' ? 'light' : 'dark'),
+        keywords: ['theme', 'dark', 'light', 'mode', 'color', 'toggle'],
+      },
+      {
+        id: 'settings',
+        label: 'Settings',
+        shortLabel: 'Settings',
+        desc: 'Manage account, username, and security profile',
+        icon: Settings,
+        action: () => navigate('/app/settings'),
+        keywords: ['settings', 'account', 'profile', 'username', 'security', 'password'],
+      },
+      {
+        id: 'messages',
+        label: 'Messages',
+        shortLabel: 'Messages',
+        desc: 'Peer messaging and academic file attachments',
+        icon: MessageSquare,
+        action: () => navigate('/app/messages'),
+        keywords: ['messages', 'chat', 'friends', 'dm', 'peer', 'social'],
+      },
+      {
+        id: 'dashboard',
+        label: 'Dashboard Overview',
+        shortLabel: 'Dashboard',
+        desc: 'Main StudyOS productivity home',
+        icon: LayoutDashboard,
+        action: () => navigate('/app'),
+        keywords: ['dashboard', 'home', 'overview', 'main'],
+      },
+      {
+        id: 'add-exam',
+        label: 'Add Exam / Countdown',
+        shortLabel: 'Add Exam',
+        desc: 'Quickly create a new exam countdown',
+        icon: PlusCircle,
+        action: () => navigate('/app/exams'),
+        keywords: ['add', 'new', 'exam', 'create'],
+      },
+    ],
+    [navigate, setTheme, theme]
+  );
 
-  // Filtered results when typing in search
-  const filteredItems = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return [];
+  const normalizedQuery = search.trim().toLowerCase();
 
-    const matches: Array<{
-      id: string;
-      title: string;
-      desc: string;
-      icon: React.ComponentType<{ className?: string }>;
-      action: () => void;
-    }> = [];
-
-    // Search dial items
-    dialItems.forEach((item) => {
+  const matchingWedgeSet = useMemo(() => {
+    const matched = new Set<number>();
+    if (!normalizedQuery) return matched;
+    dialItems.forEach((item, idx) => {
       if (
-        item.fullTitle.toLowerCase().includes(q) ||
-        item.label.toLowerCase().includes(q) ||
-        item.desc.toLowerCase().includes(q) ||
-        item.keywords.some((k) => k.includes(q))
+        item.fullTitle.toLowerCase().includes(normalizedQuery) ||
+        item.label.toLowerCase().includes(normalizedQuery) ||
+        item.desc.toLowerCase().includes(normalizedQuery) ||
+        item.num === normalizedQuery ||
+        item.keywords.some((k) => k.includes(normalizedQuery))
       ) {
-        matches.push({
-          id: item.id,
-          title: item.fullTitle,
-          desc: item.desc,
-          icon: item.icon,
-          action: item.action
-        });
+        matched.add(idx);
       }
     });
+    return matched;
+  }, [normalizedQuery, dialItems]);
 
-    // Search extra actions
-    extraActions.forEach((item) => {
-      if (
-        item.label.toLowerCase().includes(q) ||
-        item.desc.toLowerCase().includes(q) ||
-        item.keywords.some((k) => k.includes(q))
-      ) {
-        matches.push({
-          id: item.id,
-          title: item.label,
-          desc: item.desc,
-          icon: item.icon,
-          action: item.action
-        });
-      }
-    });
+  const matchingWedgeIndices = useMemo(
+    () => Array.from(matchingWedgeSet),
+    [matchingWedgeSet]
+  );
 
-    return matches;
-  }, [search, dialItems, extraActions]);
+  // Fallback list runs whenever search matches zero wedges
+  const isFallbackMode = normalizedQuery.length > 0 && matchingWedgeIndices.length === 0;
 
-  const executeAction = (action: () => void) => {
+  const fallbackMatches: FallbackAction[] = useMemo(() => {
+    if (!isFallbackMode) return [];
+    const matchedExtras = extraActions
+      .filter(
+        (item) =>
+          item.label.toLowerCase().includes(normalizedQuery) ||
+          item.desc.toLowerCase().includes(normalizedQuery) ||
+          item.keywords.some((k) => k.includes(normalizedQuery))
+      )
+      .map((item) => ({
+        id: item.id,
+        title: item.label,
+        desc: item.desc,
+        icon: item.icon,
+        action: item.action,
+      }));
+    return matchedExtras;
+  }, [isFallbackMode, extraActions, normalizedQuery]);
+
+  // Auto-select first matching wedge while searching; reset when cleared
+  useEffect(() => {
+    if (!normalizedQuery) {
+      setSelectedWedgeIndex(null);
+      setFallbackSelectedIndex(0);
+      return;
+    }
+    if (matchingWedgeIndices.length > 0) {
+      setSelectedWedgeIndex(matchingWedgeIndices[0]);
+    } else {
+      setSelectedWedgeIndex(null);
+      setFallbackSelectedIndex(0);
+    }
+  }, [normalizedQuery, matchingWedgeIndices]);
+
+  const closePalette = useCallback(() => {
     setOpen(false);
     setSearch('');
-    setHoveredTile(null);
-    action();
-  };
+    setSelectedWedgeIndex(null);
+    setFallbackSelectedIndex(0);
+  }, []);
 
-  // Keyboard Shortcuts
+  const executeAction = useCallback(
+    (action: () => void) => {
+      closePalette();
+      action();
+    },
+    [closePalette]
+  );
+
+  // Precompute wedge SVG paths & label/icon coordinates
+  const wedgeGeometries = useMemo(
+    () =>
+      dialItems.map((item) => {
+        const rad = (item.angle * Math.PI) / 180;
+        const ux = Math.cos(rad);
+        const uy = Math.sin(rad);
+        return {
+          path: buildWedgePath(WHEEL_CENTER, WHEEL_CENTER, INNER_RADIUS, OUTER_RADIUS, item.angle),
+          ux,
+          uy,
+          ix: WHEEL_CENTER + ICON_RADIUS * ux,
+          iy: WHEEL_CENTER + ICON_RADIUS * uy,
+          bx: WHEEL_CENTER + BADGE_RADIUS * ux,
+          by: WHEEL_CENTER + BADGE_RADIUS * uy,
+        };
+      }),
+    [dialItems]
+  );
+
+  // Global keyboard & custom open/close listeners
   useEffect(() => {
     const down = (e: KeyboardEvent) => {
-      // 1. Close on ESC key
       if (e.key === 'Escape' || e.code === 'Escape') {
         if (open) {
           e.preventDefault();
           e.stopPropagation();
-          setOpen(false);
-          setSearch('');
-          setHoveredTile(null);
+          closePalette();
           return;
         }
       }
 
-      // 2. Toggle on Ctrl+K, Cmd+K, Ctrl+P, Cmd+P
       const isK = e.key === 'k' || e.key === 'K' || e.code === 'KeyK';
       const isP = e.key === 'p' || e.key === 'P' || e.code === 'KeyP';
       const isModifier = e.metaKey || e.ctrlKey;
@@ -284,20 +405,92 @@ export default function CommandPalette({ onOpenMathGrapher }: CommandPaletteProp
         setOpen((prev) => {
           if (!prev) {
             setTimeout(() => inputRef.current?.focus(), 50);
+          } else {
+            setSearch('');
+            setSelectedWedgeIndex(null);
           }
           return !prev;
         });
         return;
       }
 
-      // 3. Number hotkeys 1-8 when open and not typing query
-      if (open && !search.trim()) {
+      if (!open) return;
+
+      // 1-8 direct jump hotkeys when query is empty
+      if (!search.trim()) {
         const digit = parseInt(e.key, 10);
         if (digit >= 1 && digit <= dialItems.length) {
           e.preventDefault();
           const targetItem = dialItems[digit - 1];
-          if (targetItem) {
-            executeAction(targetItem.action);
+          if (targetItem) executeAction(targetItem.action);
+          return;
+        }
+      }
+
+      // Keyboard navigation across fallback list or wheel wedges
+      if (isFallbackMode) {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (fallbackMatches.length > 0) {
+            setFallbackSelectedIndex((prev) => (prev + 1) % fallbackMatches.length);
+          }
+          return;
+        }
+        if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (fallbackMatches.length > 0) {
+            setFallbackSelectedIndex(
+              (prev) => (prev - 1 + fallbackMatches.length) % fallbackMatches.length
+            );
+          }
+          return;
+        }
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          const match = fallbackMatches[fallbackSelectedIndex];
+          if (match) {
+            executeAction(match.action);
+          } else if (search.trim()) {
+            executeAction(() =>
+              navigate(`/app/tutor?prompt=${encodeURIComponent(search.trim())}`)
+            );
+          }
+          return;
+        }
+      } else {
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+          e.preventDefault();
+          const pool =
+            matchingWedgeIndices.length > 0
+              ? matchingWedgeIndices
+              : dialItems.map((_, idx) => idx);
+          setSelectedWedgeIndex((prev) => {
+            if (prev === null) return pool[0];
+            const pos = pool.indexOf(prev);
+            return pool[(pos + 1) % pool.length];
+          });
+          return;
+        }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          const pool =
+            matchingWedgeIndices.length > 0
+              ? matchingWedgeIndices
+              : dialItems.map((_, idx) => idx);
+          setSelectedWedgeIndex((prev) => {
+            if (prev === null) return pool[pool.length - 1];
+            const pos = pool.indexOf(prev);
+            return pool[(pos - 1 + pool.length) % pool.length];
+          });
+          return;
+        }
+        if (e.key === 'Enter') {
+          if (selectedWedgeIndex !== null && dialItems[selectedWedgeIndex]) {
+            e.preventDefault();
+            executeAction(dialItems[selectedWedgeIndex].action);
+          } else if (matchingWedgeIndices.length > 0) {
+            e.preventDefault();
+            executeAction(dialItems[matchingWedgeIndices[0]].action);
           }
         }
       }
@@ -307,252 +500,426 @@ export default function CommandPalette({ onOpenMathGrapher }: CommandPaletteProp
       setOpen(true);
       setTimeout(() => inputRef.current?.focus(), 50);
     };
-    const handleCustomClose = () => {
-      setOpen(false);
-      setSearch('');
-      setHoveredTile(null);
-    };
 
     window.addEventListener('keydown', down, { capture: true });
     window.addEventListener('studyos:open-command-palette', handleCustomOpen);
-    window.addEventListener('studyos:close-command-palette', handleCustomClose);
+    window.addEventListener('studyos:close-command-palette', closePalette);
 
     return () => {
       window.removeEventListener('keydown', down, { capture: true });
       window.removeEventListener('studyos:open-command-palette', handleCustomOpen);
-      window.removeEventListener('studyos:close-command-palette', handleCustomClose);
+      window.removeEventListener('studyos:close-command-palette', closePalette);
     };
-  }, [open, search, dialItems]);
+  }, [
+    open,
+    search,
+    dialItems,
+    isFallbackMode,
+    fallbackMatches,
+    fallbackSelectedIndex,
+    selectedWedgeIndex,
+    matchingWedgeIndices,
+    closePalette,
+    executeAction,
+    navigate,
+  ]);
+
+  const handleWheelPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!wheelRef.current || isFallbackMode) return;
+    const rect = wheelRef.current.getBoundingClientRect();
+    const idx = getDirectionalWedgeIndex(e.clientX, e.clientY, rect);
+    setSelectedWedgeIndex(idx);
+  };
+
+  const handleWheelPointerLeave = () => {
+    if (!normalizedQuery) {
+      setSelectedWedgeIndex(null);
+    }
+  };
+
+  const handleWheelClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (!wheelRef.current || isFallbackMode) return;
+    const rect = wheelRef.current.getBoundingClientRect();
+    const idx = getDirectionalWedgeIndex(e.clientX, e.clientY, rect);
+    if (idx === null) return;
+    const target = dialItems[idx];
+    if (target) {
+      executeAction(target.action);
+    }
+  };
 
   if (!open) return null;
 
-  // Center-to-tile radial distance: 135px desktop, 105px mobile
-  const radius = isMobile ? 105 : 135;
+  const isDarkTheme = theme === 'dark';
+  const selectedItem =
+    selectedWedgeIndex !== null ? dialItems[selectedWedgeIndex] ?? null : null;
 
   return (
-    <div 
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/30 backdrop-blur-sm select-none overflow-y-auto"
-      onClick={() => setOpen(false)}
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 dark:bg-black/50 select-none overflow-y-auto"
+      onClick={closePalette}
     >
-      {/* Main Glass HUD Container */}
+      {/* Scoped Clear Low-Blur Liquid Glass Tokens (2.5px blur, see-through, specular rim) */}
+      <style>{`
+        .cmd-liquid-glass {
+          background: rgba(255, 255, 255, 0.035);
+          box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.5),
+            inset 0 0 18px rgba(255, 255, 255, 0.08),
+            0 8px 32px rgba(0, 0, 0, 0.2);
+        }
+        :where(.cmd-liquid-glass):not(.absolute):not(.fixed):not(.sticky) {
+          position: relative;
+        }
+        .dark .cmd-liquid-glass {
+          background: rgba(24, 24, 32, 0.07);
+          box-shadow:
+            inset 0 1px 0 rgba(255, 255, 255, 0.5),
+            inset 0 0 18px rgba(255, 255, 255, 0.08),
+            0 8px 32px rgba(0, 0, 0, 0.5);
+        }
+        .cmd-liquid-glass::before {
+          content: "";
+          position: absolute;
+          inset: 0;
+          padding: 1px;
+          border-radius: inherit;
+          background: linear-gradient(
+            135deg,
+            rgba(255, 255, 255, 0.8) 0%,
+            rgba(255, 255, 255, 0.05) 45%,
+            rgba(255, 255, 255, 0.42) 100%
+          );
+          -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+          -webkit-mask-composite: xor;
+          mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+          mask-composite: exclude;
+          pointer-events: none;
+          z-index: 2;
+        }
+        .cmd-label-shadow {
+          text-shadow: 0 1px 6px rgba(0, 0, 0, 0.35);
+        }
+      `}</style>
+
       <motion.div
-        initial={shouldReduceMotion ? { opacity: 0 } : { scale: 0.96, opacity: 0 }}
+        initial={shouldReduceMotion ? { opacity: 0 } : { scale: 0.95, opacity: 0 }}
         animate={shouldReduceMotion ? { opacity: 1 } : { scale: 1, opacity: 1 }}
         transition={
           shouldReduceMotion
-            ? { duration: 0.15 }
+            ? { duration: 0.14 }
             : { type: 'spring', stiffness: 380, damping: 28 }
         }
-        className="relative z-10 flex flex-col items-center w-full max-w-2xl my-auto"
+        className="relative z-10 flex flex-col items-center justify-center w-full max-w-2xl my-auto gap-3.5"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top Search Bar (Liquid Glass Capsule) */}
-        <div className="w-full max-w-md mx-auto mb-5 flex items-center px-4 py-2.5 rounded-full glass-strong transition-all">
-          <Search className="w-4 h-4 text-muted-foreground mr-3 flex-shrink-0" />
+        {/* 1. Liquid Glass Search Pill */}
+        <div
+          style={LOW_BLUR_GLASS_STYLE}
+          className="cmd-liquid-glass w-full max-w-md mx-auto flex items-center px-4 py-2.5 rounded-full text-white"
+        >
+          <Search className="w-4 h-4 text-white/80 mr-3 flex-shrink-0" />
           <input
             ref={inputRef}
             type="text"
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setSelectedIndex(0);
-            }}
-            placeholder="Type a command, page, or question..."
-            className="w-full bg-transparent outline-none text-sm placeholder:text-muted-foreground text-foreground font-normal"
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Type a command, page, or question…"
+            aria-label="Command palette search"
+            className="w-full bg-transparent outline-none text-sm placeholder:text-white/65 text-white font-normal cmd-label-shadow relative z-10"
             autoFocus
           />
           {search ? (
             <button
+              type="button"
               onClick={() => setSearch('')}
-              className="p-1 text-muted-foreground hover:text-foreground text-xs transition-colors"
+              className="relative z-10 p-1 text-white/75 hover:text-white text-xs transition-colors"
               title="Clear search"
+              aria-label="Clear search"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           ) : (
             <button
-              onClick={() => setOpen(false)}
-              className="flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-foreground/10 hover:bg-foreground/15 border border-foreground/15 text-[10px] font-mono text-foreground/80 hover:text-foreground transition-all cursor-pointer shadow-sm active:scale-95"
+              type="button"
+              onClick={closePalette}
+              className="relative z-10 flex items-center space-x-1 px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 border border-white/25 text-[10px] font-mono text-white/90 hover:text-white transition-all cursor-pointer active:scale-95"
               title="Close (Esc)"
               aria-label="Close command palette"
             >
               <span>ESC</span>
-              <X className="w-3 h-3 opacity-70" />
+              <X className="w-3 h-3 opacity-80" />
             </button>
           )}
         </div>
 
-        {/* VIEW 1: SEARCH RESULTS (When query is active) */}
-        {search.trim().length > 0 ? (
-          <div className="w-full max-w-lg glass-strong rounded-[28px] p-2 max-h-[380px] overflow-y-auto">
-            {filteredItems.length > 0 ? (
-              <div className="space-y-1">
-                {filteredItems.map((item, idx) => {
-                  const Icon = item.icon;
-                  const isSelected = idx === selectedIndex;
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => executeAction(item.action)}
-                      onMouseEnter={() => setSelectedIndex(idx)}
-                      className={cn(
-                        "w-full flex items-center px-4 py-3 rounded-xl text-left transition-all cursor-pointer",
-                        isSelected 
-                          ? "bg-foreground/10 border border-foreground/20 shadow-md scale-[1.01] text-foreground" 
-                          : "hover:bg-foreground/5 border border-transparent text-foreground/80"
-                      )}
-                    >
-                      <div className="p-2 rounded-lg bg-foreground/5 border border-foreground/10 mr-3.5 text-foreground">
-                        <Icon className="w-5 h-5" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium text-foreground truncate">{item.title}</p>
-                        <p className="text-xs text-muted-foreground truncate">{item.desc}</p>
-                      </div>
-                      <ArrowRight className="w-4 h-4 text-muted-foreground ml-2" />
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className="py-8 text-center px-4">
-                <p className="text-sm text-muted-foreground mb-3">No direct matching commands found.</p>
-                <button
-                  onClick={() => executeAction(() => navigate(`/app/tutor?prompt=${encodeURIComponent(search)}`))}
-                  className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-foreground/10 hover:bg-foreground/15 border border-foreground/15 text-foreground text-sm font-medium transition-all"
-                >
-                  <Sparkles className="w-4 h-4 text-primary" />
-                  <span>Ask AI Tutor: "{search}"</span>
-                  <ArrowRight className="w-3.5 h-3.5 text-muted-foreground" />
-                </button>
-              </div>
-            )}
-          </div>
-        ) : (
-          /* VIEW 2: CONTINUOUS LIQUID GLASS DIAL RING (With thick water drops spread over the slide) */
-          <div className="relative flex items-center justify-center w-[320px] h-[320px] sm:w-[420px] sm:h-[420px]">
-            {/* The Unified Liquid Glass Annular Track (Middle Compositing Layer) */}
-            <div className="absolute inset-0 m-auto w-[290px] h-[290px] sm:w-[370px] sm:h-[370px] rounded-full border border-white/25 bg-white/[0.02] backdrop-blur-xl shadow-[inset_0_1px_2px_rgba(255,255,255,0.35),0_8px_32px_rgba(0,0,0,0.25)] pointer-events-none">
-              {/* Internal Concentric Glass Precision Etched Chamfers */}
-              <div className="absolute inset-2 rounded-full border border-white/10 pointer-events-none" />
-              <div className="absolute inset-[32%] rounded-full border border-white/25 pointer-events-none shadow-[inset_0_1px_1.5px_rgba(255,255,255,0.35)]" />
-            </div>
-
-            {/* Subtle Crosshair Axis Lines */}
-            <div className="absolute w-[1px] h-[280px] sm:h-[360px] bg-gradient-to-b from-transparent via-white/20 to-transparent pointer-events-none" />
-            <div className="absolute h-[1px] w-[280px] sm:w-[360px] bg-gradient-to-r from-transparent via-white/20 to-transparent pointer-events-none" />
-
-            {/* Central Glass Lens Hub with Cross (Click or ESC to Exit) */}
-            <button
-              type="button"
-              onClick={() => setOpen(false)}
-              className="absolute z-30 w-20 h-20 sm:w-24 sm:h-24 rounded-full border border-white/40 bg-gradient-to-b from-white/15 via-white/[0.04] to-transparent backdrop-blur-2xl backdrop-saturate-200 shadow-[inset_0_2px_2px_rgba(255,255,255,0.6),inset_0_-1px_1px_rgba(0,0,0,0.2),0_12px_32px_rgba(0,0,0,0.35)] flex flex-col items-center justify-center cursor-pointer group hover:border-white/70 hover:scale-105 transition-all duration-200 active:scale-95"
-              title="Click or press ESC to close"
-              aria-label="Exit Command Dial"
+        {/* Fallback Glass List (when search query matches 0 wedges) OR Concentric GTA-5 Radial Wheel */}
+        <AnimatePresence mode="wait">
+          {isFallbackMode ? (
+            <motion.div
+              key="fallback-list"
+              initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+              transition={{ duration: 0.14 }}
+              style={LOW_BLUR_GLASS_STYLE}
+              className="cmd-liquid-glass w-full max-w-lg rounded-[28px] p-2.5 max-h-[380px] overflow-y-auto text-white"
             >
-              {/* Glass Top Bevel Reflection */}
-              <div className="absolute top-0 left-0 right-0 h-1/2 rounded-t-full bg-gradient-to-b from-white/30 via-white/10 to-transparent pointer-events-none" />
-
-              {hoveredTile ? (
-                <div className="flex flex-col items-center animate-in fade-in zoom-in-90 duration-150 px-1 relative z-10 text-white">
-                  <hoveredTile.icon className="w-6 h-6 sm:w-7 sm:h-7 mb-0.5 text-white stroke-[1.8] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]" />
-                  <span className="text-[10px] font-mono font-bold tracking-tight text-white/95 truncate max-w-[70px]">
-                    [{hoveredTile.num}] OPEN
-                  </span>
+              {fallbackMatches.length > 0 ? (
+                <div className="space-y-1 relative z-10">
+                  {fallbackMatches.map((item, idx) => {
+                    const Icon = item.icon;
+                    const isSelected = idx === fallbackSelectedIndex;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => executeAction(item.action)}
+                        onMouseEnter={() => setFallbackSelectedIndex(idx)}
+                        className={cn(
+                          'w-full flex items-center px-4 py-3 rounded-xl text-left transition-all cursor-pointer cmd-label-shadow',
+                          isSelected
+                            ? 'bg-white/20 border border-white/40 text-white shadow-sm'
+                            : 'hover:bg-white/10 border border-transparent text-white/85'
+                        )}
+                      >
+                        <div className="p-2 rounded-lg bg-white/10 border border-white/20 mr-3.5 text-white">
+                          <Icon className="w-5 h-5" />
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-white truncate">{item.title}</p>
+                          <p className="text-xs text-white/75 truncate">{item.desc}</p>
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-white/80 ml-2" />
+                      </button>
+                    );
+                  })}
                 </div>
               ) : (
-                <div className="flex flex-col items-center group-hover:scale-105 transition-transform duration-200 relative z-10">
-                  <X className="w-6 h-6 sm:w-7 sm:h-7 text-white/95 group-hover:text-white group-hover:rotate-90 transition-all duration-300 stroke-[1.8] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]" />
-                  <span className="text-[9px] font-mono tracking-widest text-white/60 group-hover:text-white uppercase mt-0.5 font-semibold">
-                    ESC
-                  </span>
+                <div className="py-8 text-center px-4 relative z-10 cmd-label-shadow">
+                  <p className="text-sm text-white/80 mb-3">
+                    No direct matching commands found.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      executeAction(() =>
+                        navigate(`/app/tutor?prompt=${encodeURIComponent(search.trim())}`)
+                      )
+                    }
+                    className="inline-flex items-center space-x-2 px-4 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/30 text-white text-sm font-medium transition-all"
+                  >
+                    <Sparkles className="w-4 h-4 text-white" />
+                    <span>Ask AI Tutor: &ldquo;{search.trim()}&rdquo;</span>
+                    <ArrowRight className="w-3.5 h-3.5 text-white/80" />
+                  </button>
                 </div>
               )}
-            </button>
-
-            {/* 8 Thick Round-Corner Liquid Glass Slides */}
-            {dialItems.map((tile) => {
-              const angleRad = (tile.angle * Math.PI) / 180;
-              const x = Math.round(Math.cos(angleRad) * radius);
-              const y = Math.round(Math.sin(angleRad) * radius);
-              const Icon = tile.icon;
-              const isHovered = hoveredTile?.id === tile.id;
-
-              return (
-                <button
-                  key={tile.id}
-                  type="button"
-                  onClick={() => executeAction(tile.action)}
-                  onMouseEnter={() => setHoveredTile(tile)}
-                  onMouseLeave={() => setHoveredTile(null)}
-                  style={{
-                    transform: `translate(${x}px, ${y}px)`
-                  }}
-                  className={cn(
-                    "absolute z-20 flex flex-col items-center justify-center overflow-visible",
-                    "w-16 h-16 sm:w-[88px] sm:h-[88px] p-2 rounded-2xl",
-                    "border border-white/30 hover:border-white/60",
-                    "bg-gradient-to-b from-white/12 via-white/[0.04] to-transparent",
-                    "backdrop-blur-2xl backdrop-saturate-200",
-                    "shadow-[inset_0_1.5px_1px_0_rgba(255,255,255,0.5),inset_0_-1px_1px_0_rgba(0,0,0,0.2),0_12px_28px_-6px_rgba(0,0,0,0.35)]",
-                    "transition-all duration-200 cursor-pointer group text-white",
-                    isHovered 
-                      ? "scale-105 border-white/80 bg-gradient-to-b from-white/20 via-white/[0.08] to-white/[0.02] shadow-[inset_0_2px_2px_rgba(255,255,255,0.7),0_16px_36px_-6px_rgba(0,0,0,0.45)] z-40" 
-                      : "hover:scale-[1.02]"
-                  )}
-                  title={`${tile.fullTitle} (Press ${tile.num})`}
-                >
-                  {/* Thick Curved Glass Bevel Highlight */}
-                  <div className="absolute top-0 left-0 right-0 h-[45%] bg-gradient-to-b from-white/30 via-white/10 to-transparent pointer-events-none rounded-t-2xl" />
-
-                  {/* Hotkey Number Badge */}
-                  <span className="absolute top-1 right-1 sm:top-1.5 sm:right-1.5 w-4 h-4 rounded-full bg-black/40 text-[9px] font-mono font-bold text-white/90 flex items-center justify-center border border-white/30 group-hover:text-white group-hover:border-white/60 z-20 shadow-sm">
-                    {tile.num}
-                  </span>
-
-                  {/* High-Contrast Sharp Icon (Top Layer Dynamic Vibrancy) */}
-                  <Icon className="w-5 h-5 sm:w-6 sm:h-6 text-white transition-transform group-hover:scale-110 relative z-10 stroke-[1.8] drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]" />
-
-                  {/* Sharp Typography (Top Layer) */}
-                  <span className="text-[9px] sm:text-[10px] font-medium text-white/95 group-hover:text-white text-center mt-1 truncate max-w-full px-0.5 leading-tight relative z-10 drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]">
-                    {tile.label}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {/* Dynamic Detail Bar below Dial (Liquid Glass Pill) */}
-        <div className="mt-3 text-center min-h-[32px] px-4 py-1.5 rounded-full border border-white/20 bg-white/[0.03] backdrop-blur-xl backdrop-saturate-150 shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)] text-xs text-white/70">
-          {hoveredTile ? (
-            <p className="text-white animate-in fade-in duration-100">
-              <span className="font-semibold text-white">[{hoveredTile.num}] {hoveredTile.fullTitle}:</span>{' '}
-              <span className="text-white/70">{hoveredTile.desc}</span>
-            </p>
+            </motion.div>
           ) : (
-            <p className="space-x-3 text-[11px] font-mono text-white/70">
-              <span>Press <kbd className="px-1.5 py-0.5 rounded bg-white/10 border border-white/20 text-white">1-8</kbd> to jump</span>
-              <span>•</span>
-              <span>Click <kbd className="px-1.5 py-0.5 rounded bg-white/10 border border-white/20 text-white">ESC</kbd> to exit</span>
-              <span>•</span>
-              <span>Type to search</span>
-            </p>
+            /* 2. GTA-5 Concentric Radial Weapon Wheel */
+            <div
+              ref={wheelRef}
+              onPointerMove={handleWheelPointerMove}
+              onPointerLeave={handleWheelPointerLeave}
+              onClick={handleWheelClick}
+              style={{
+                width: 'min(88vw, 540px, 60vh)',
+                height: 'min(88vw, 540px, 60vh)',
+                ...LOW_BLUR_GLASS_STYLE,
+              }}
+              role="menu"
+              aria-label="StudyOS Command Wheel"
+              className="cmd-liquid-glass relative rounded-full flex items-center justify-center cursor-pointer touch-none"
+            >
+              {/* Single 520x520 SVG for outer/inner decorative rings + 8 annular wedge sectors */}
+              <svg
+                viewBox={`0 0 ${WHEEL_VIEWBOX} ${WHEEL_VIEWBOX}`}
+                className="relative z-10 w-full h-full overflow-visible select-none"
+              >
+                {/* Decorative Outer & Inner Thin Rings */}
+                <circle
+                  cx={WHEEL_CENTER}
+                  cy={WHEEL_CENTER}
+                  r={250}
+                  fill="none"
+                  stroke="rgba(255, 255, 255, 0.30)"
+                  strokeWidth={1}
+                />
+                <circle
+                  cx={WHEEL_CENTER}
+                  cy={WHEEL_CENTER}
+                  r={100}
+                  fill="none"
+                  stroke="rgba(255, 255, 255, 0.30)"
+                  strokeWidth={1}
+                />
+
+                {dialItems.map((item, idx) => {
+                  const geom = wedgeGeometries[idx];
+                  const isSelected = selectedWedgeIndex === idx;
+                  const isFilteredOut =
+                    normalizedQuery.length > 0 && !matchingWedgeSet.has(idx);
+                  const Icon = item.icon;
+
+                  const fillColor = isSelected
+                    ? isDarkTheme
+                      ? 'rgba(255, 255, 255, 0.13)'
+                      : 'rgba(255, 255, 255, 0.26)'
+                    : isDarkTheme
+                    ? 'rgba(255, 255, 255, 0.012)'
+                    : 'rgba(255, 255, 255, 0.04)';
+
+                  const strokeColor = isSelected
+                    ? isDarkTheme
+                      ? 'rgba(255, 255, 255, 0.72)'
+                      : 'rgba(255, 255, 255, 0.95)'
+                    : 'rgba(255, 255, 255, 0.28)';
+
+                  const targetX = isSelected ? geom.ux * SELECT_OUTWARD_PX : 0;
+                  const targetY = isSelected ? geom.uy * SELECT_OUTWARD_PX : 0;
+
+                  return (
+                    <motion.g
+                      key={item.id}
+                      role="menuitem"
+                      aria-label={`${item.num} ${item.label}`}
+                      animate={{
+                        x: targetX,
+                        y: targetY,
+                        opacity: isFilteredOut ? 0.28 : 1,
+                      }}
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0.1 }
+                          : { type: 'spring', stiffness: 420, damping: 26 }
+                      }
+                    >
+                      <path
+                        d={geom.path}
+                        fill={fillColor}
+                        stroke={strokeColor}
+                        strokeWidth={isSelected ? 1.8 : 1.2}
+                        strokeLinejoin="round"
+                      />
+
+                      {/* Number Badge at r ~ 212 */}
+                      <circle
+                        cx={geom.bx}
+                        cy={geom.by}
+                        r={10}
+                        fill={
+                          isSelected
+                            ? 'rgba(255, 255, 255, 0.28)'
+                            : 'rgba(255, 255, 255, 0.10)'
+                        }
+                        stroke={
+                          isSelected
+                            ? 'rgba(255, 255, 255, 0.85)'
+                            : 'rgba(255, 255, 255, 0.35)'
+                        }
+                        strokeWidth={1}
+                      />
+                      <text
+                        x={geom.bx}
+                        y={geom.by}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        fill="#ffffff"
+                        fontSize="10"
+                        fontWeight="700"
+                        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                        style={{ textShadow: '0 1px 6px rgba(0, 0, 0, 0.35)' }}
+                      >
+                        {item.num}
+                      </text>
+
+                      {/* Lucide Icon (~28px) at r ~ 166 + Label under it (13px semibold) */}
+                      <g
+                        transform={`translate(${geom.ix - 14}, ${geom.iy - 22})`}
+                        className="text-white"
+                        style={{ filter: 'drop-shadow(0 1px 6px rgba(0, 0, 0, 0.35))' }}
+                      >
+                        <Icon size={28} strokeWidth={1.8} />
+                      </g>
+                      <text
+                        x={geom.ix}
+                        y={geom.iy + 21}
+                        textAnchor="middle"
+                        fill="#ffffff"
+                        fontSize="13"
+                        fontWeight="600"
+                        style={{ textShadow: '0 1px 6px rgba(0, 0, 0, 0.35)' }}
+                      >
+                        {item.label}
+                      </text>
+                    </motion.g>
+                  );
+                })}
+              </svg>
+
+              {/* Center Round Liquid Glass Button (30% of wheel width) */}
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  closePalette();
+                }}
+                style={{
+                  width: '30%',
+                  height: '30%',
+                  ...LOW_BLUR_GLASS_STYLE,
+                }}
+                aria-label={selectedItem ? `${selectedItem.label} preview — click to exit` : 'Exit Command Wheel'}
+                title="Click centre or press ESC to exit"
+                className="cmd-liquid-glass absolute z-20 rounded-full flex flex-col items-center justify-center px-3 text-center text-white cursor-pointer transition-transform duration-150 hover:scale-105 active:scale-95"
+              >
+                {selectedItem ? (
+                  <div className="relative z-10 flex flex-col items-center justify-center px-1 cmd-label-shadow">
+                    <span className="text-xs sm:text-sm font-semibold leading-tight text-white">
+                      {selectedItem.label}
+                    </span>
+                    <span className="text-[10px] sm:text-[11px] leading-snug text-white/80 mt-1 line-clamp-2">
+                      {selectedItem.desc}
+                    </span>
+                  </div>
+                ) : (
+                  <div className="relative z-10 flex flex-col items-center justify-center cmd-label-shadow group">
+                    <X className="w-6 h-6 sm:w-7 sm:h-7 text-white stroke-[2]" />
+                    <span className="text-[10px] font-mono font-semibold tracking-widest text-white/85 mt-0.5 uppercase">
+                      ESC
+                    </span>
+                  </div>
+                )}
+              </button>
+            </div>
           )}
+        </AnimatePresence>
+
+        {/* 3. Liquid Glass Hint Pill */}
+        <div
+          style={LOW_BLUR_GLASS_STYLE}
+          className="cmd-liquid-glass px-4 py-1.5 rounded-full text-center text-[11px] sm:text-xs font-medium text-white/90 cmd-label-shadow"
+        >
+          <span className="relative z-10">
+            Press 1-8 to jump · Click centre or ESC to exit · Type to search
+          </span>
         </div>
 
-        {/* Quick Action Glass Buttons */}
-        <div className="mt-3 flex items-center space-x-2">
+        {/* 4. Quick-Action Glass Pills */}
+        <div className="flex flex-wrap items-center justify-center gap-2">
           {extraActions.slice(0, 3).map((act) => {
             const Icon = act.icon;
             return (
               <button
                 key={act.id}
+                type="button"
                 onClick={() => executeAction(act.action)}
-                className="flex items-center space-x-1.5 px-3 py-1.5 rounded-full bg-white/[0.03] hover:bg-white/[0.08] border border-white/20 text-xs text-white/80 hover:text-white transition-all backdrop-blur-xl cursor-pointer active:scale-95 shadow-[inset_0_1px_1px_rgba(255,255,255,0.25)]"
+                style={LOW_BLUR_GLASS_STYLE}
+                className="cmd-liquid-glass inline-flex items-center space-x-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium text-white/95 hover:text-white cursor-pointer transition-transform active:scale-95 hover:bg-white/10 cmd-label-shadow"
               >
-                <Icon className="w-3.5 h-3.5 text-white stroke-[1.8]" />
-                <span className="hidden sm:inline font-normal">{act.label}</span>
+                <Icon className="w-3.5 h-3.5 text-white relative z-10" strokeWidth={1.9} />
+                <span className="relative z-10">{act.shortLabel}</span>
               </button>
             );
           })}
