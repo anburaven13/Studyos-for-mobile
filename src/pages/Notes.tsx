@@ -600,7 +600,7 @@ export default function Notes() {
   const aiHasOutput = Boolean(summary || flashcards.length > 0 || aiError || isGenerating);
 
   return (
-    <div className="flex-none flex flex-col min-h-0 w-full max-w-6xl mx-auto md:px-8 md:py-6 h-[calc(100dvh-3.5rem)] max-h-[calc(100dvh-3.5rem)] md:h-[100dvh] md:max-h-[100dvh] overflow-hidden">
+    <div className="flex-none flex flex-col min-h-0 w-full max-w-6xl mx-auto md:px-8 md:py-6 mt-1 md:mt-0 h-[calc(100dvh-4.25rem-env(safe-area-inset-top))] max-h-[calc(100dvh-4.25rem-env(safe-area-inset-top))] md:h-[100dvh] md:max-h-[100dvh] overflow-hidden">
       {/* Shared Hidden Document Input (works on mobile & desktop) */}
       <input
         type="file"
@@ -827,7 +827,7 @@ export default function Notes() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto px-3 py-3 pb-24 md:pb-6 space-y-5">
+          <div className="flex-1 overflow-y-auto px-3 py-3 pb-36 md:pb-6 space-y-5">
             {Object.keys(groupedNotes).length === 0 ? (
               <div className="text-center py-10 px-4">
                 <p className="text-sm font-medium text-muted-foreground mb-3">
@@ -963,7 +963,7 @@ export default function Notes() {
 
           <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
             {quizActive ? (
-              <div className="w-full flex-1 min-h-0 p-4 md:p-8 pb-24 md:pb-8 overflow-y-auto flex flex-col">
+              <div className="w-full flex-1 min-h-0 p-4 md:p-8 pb-36 md:pb-8 overflow-y-auto flex flex-col">
                 <div className="max-w-2xl w-full my-auto mx-auto bg-card border rounded-2xl shadow-sm p-5 md:p-8">
                   {quizFinished ? (
                     <div className="text-center py-8 md:py-12">
@@ -1137,7 +1137,7 @@ export default function Notes() {
                 />
 
                 <textarea
-                  className="w-full flex-1 px-4 md:px-8 pt-1 pb-24 md:pb-10 resize-none bg-transparent outline-none font-mono text-sm md:text-base leading-relaxed overflow-y-auto"
+                  className="w-full flex-1 px-4 md:px-8 pt-1 pb-36 md:pb-10 resize-none bg-transparent outline-none font-mono text-sm md:text-base leading-relaxed overflow-y-auto"
                   value={activeNote.content}
                   onChange={(e) =>
                     updateNoteFields(String(activeNote.id), { content: e.target.value })
@@ -1147,7 +1147,7 @@ export default function Notes() {
                 />
               </div>
             ) : (
-              <div className="w-full flex-1 min-h-0 px-4 py-5 md:p-8 pb-24 md:pb-10 overflow-y-auto overflow-x-hidden bg-card">
+              <div className="w-full flex-1 min-h-0 px-4 py-5 md:p-8 pb-36 md:pb-10 overflow-y-auto overflow-x-hidden bg-card">
                 <div className="mb-5 md:mb-7">
                   <div className="flex flex-wrap items-center gap-1.5 mb-2.5">
                     <span className="text-xs font-semibold px-2.5 py-1 bg-primary/10 text-primary rounded-md">
@@ -1210,7 +1210,7 @@ export default function Notes() {
         {/* AI Sidebar / Mobile AI Tab */}
         <div
           className={cn(
-            'w-full md:w-72 lg:w-80 flex-1 md:flex-none md:h-auto border-l-0 md:border-l bg-muted/10 p-4 md:p-6 pb-24 md:pb-8 flex-col min-h-0 overflow-y-auto',
+            'w-full md:w-72 lg:w-80 flex-1 md:flex-none md:h-auto border-l-0 md:border-l bg-muted/10 p-4 md:p-6 pb-36 md:pb-8 flex-col min-h-0 overflow-y-auto',
             mobileView === 'ai' ? 'flex' : 'hidden md:flex'
           )}
         >

@@ -6,6 +6,7 @@ import StudyTimer from './StudyTimer';
 import { useHotkeys } from 'react-hotkeys-hook';
 import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import { Menu } from 'lucide-react';
+import { cn } from '../../lib/utils';
 import UsernamePromptModal from './UsernamePromptModal';
 import CommandPalette from '../CommandPalette';
 import InteractiveGrapher from '../math/InteractiveGrapher';
@@ -57,7 +58,14 @@ export default function AppLayout() {
 
       <Sidebar isOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} />
       
-      <main className="flex-1 md:ml-64 min-h-screen flex flex-col relative z-0 pb-28 md:pb-0">
+      <main
+        className={cn(
+          "flex-1 md:ml-64 min-h-screen flex flex-col relative z-0",
+          !location.pathname.startsWith('/app/notes') &&
+            !location.pathname.startsWith('/app/messages') &&
+            "pb-28 md:pb-0"
+        )}
+      >
         {/* Mobile / Split Screen Floating Glass Header */}
         <div className="md:hidden sticky top-[calc(8px+env(safe-area-inset-top))] mx-3 mt-[calc(8px+env(safe-area-inset-top))] h-14 rounded-full glass flex items-center px-4 justify-between z-30 [will-change:transform]">
           <button 

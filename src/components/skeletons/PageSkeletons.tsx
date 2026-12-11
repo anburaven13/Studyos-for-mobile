@@ -63,7 +63,7 @@ export function DashboardSkeleton() {
  */
 export function NotesSkeleton() {
   return (
-    <div className="flex-1 flex flex-col md:flex-row h-[calc(100dvh-3.5rem)] md:h-[100dvh] overflow-hidden md:p-8 max-w-6xl mx-auto w-full gap-0 md:gap-4 animate-in fade-in duration-300">
+    <div className="flex-1 flex flex-col md:flex-row mt-1 md:mt-0 h-[calc(100dvh-4.25rem-env(safe-area-inset-top))] md:h-[100dvh] overflow-hidden md:p-8 max-w-6xl mx-auto w-full gap-0 md:gap-4 animate-in fade-in duration-300">
       {/* Mobile Segmented Bar Skeleton */}
       <div className="flex md:hidden items-center justify-between px-3 py-2.5 border-b border-border/60 bg-card/80 flex-shrink-0">
         <Skeleton className="h-8 w-48 rounded-xl" />

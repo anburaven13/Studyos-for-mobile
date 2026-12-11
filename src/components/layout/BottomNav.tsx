@@ -243,8 +243,8 @@ export default function BottomNav() {
         aria-label="Mobile navigation"
         initial={false}
         animate={{
-          y: isDockVisible ? 0 : 96,
-          opacity: isDockVisible ? 1 : 0,
+          y: isDockVisible && !isMoreOpen ? 0 : 96,
+          opacity: isDockVisible && !isMoreOpen ? 1 : 0,
           scaleX: isSquashing && !shouldReduceMotion ? 1.02 : 1,
           scaleY: isSquashing && !shouldReduceMotion ? 0.98 : 1,
         }}
@@ -256,15 +256,15 @@ export default function BottomNav() {
         style={
           useHighQualityLens
             ? {
-                backdropFilter: 'blur(8px) saturate(1.7) url(#lens)',
-                WebkitBackdropFilter: 'blur(8px) saturate(1.7) url(#lens)',
+                backdropFilter: 'blur(40px) saturate(1.9) brightness(1.01) url(#lens)',
+                WebkitBackdropFilter: 'blur(40px) saturate(1.9) brightness(1.01) url(#lens)',
               }
             : undefined
         }
         className={cn(
           'fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] z-40 md:hidden',
           'h-16 rounded-full glass [will-change:transform]',
-          !isDockVisible && 'pointer-events-none'
+          (!isDockVisible || isMoreOpen) && 'pointer-events-none'
         )}
       >
         <div className="relative z-10 grid grid-cols-5 items-center h-full px-1.5 gap-1">
@@ -281,7 +281,7 @@ export default function BottomNav() {
                 {isActive && (
                   <motion.div
                     layoutId="liquid-drop"
-                    className="absolute inset-0 rounded-full bg-white/20 dark:bg-white/15 ring-1 ring-white/40"
+                    className="absolute inset-0 rounded-full bg-white/60 dark:bg-white/15 ring-1 ring-slate-900/15 dark:ring-white/40 shadow-sm"
                     initial={false}
                     transition={
                       shouldReduceMotion
@@ -317,7 +317,7 @@ export default function BottomNav() {
             {(isMoreOpen || isAnyMoreActive) && (
               <motion.div
                 layoutId="liquid-drop"
-                className="absolute inset-0 rounded-full bg-white/20 dark:bg-white/15 ring-1 ring-white/40"
+                className="absolute inset-0 rounded-full bg-white/60 dark:bg-white/15 ring-1 ring-slate-900/15 dark:ring-white/40 shadow-sm"
                 initial={false}
                 transition={
                   shouldReduceMotion
@@ -352,7 +352,7 @@ export default function BottomNav() {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
               onClick={() => setIsMoreOpen(false)}
-              className="fixed inset-0 z-40 bg-black/30 md:hidden"
+              className="fixed inset-0 z-40 bg-black/45 backdrop-blur-sm md:hidden"
             />
             <motion.div
               role="dialog"
@@ -400,8 +400,8 @@ export default function BottomNav() {
                         className={cn(
                           'flex flex-col items-center justify-center gap-1.5 py-3.5 px-2 rounded-2xl transition-colors',
                           active
-                            ? 'bg-white/25 dark:bg-white/15 ring-1 ring-white/40 text-foreground'
-                            : 'bg-white/10 dark:bg-white/5 hover:bg-white/15 text-muted-foreground hover:text-foreground'
+                            ? 'bg-white/65 dark:bg-white/15 ring-1 ring-slate-900/20 dark:ring-white/40 text-foreground shadow-sm'
+                            : 'bg-white/35 dark:bg-white/5 border border-slate-900/10 dark:border-white/10 hover:bg-white/50 text-foreground/80 hover:text-foreground'
                         )}
                       >
                         <item.icon className="w-5 h-5" />
