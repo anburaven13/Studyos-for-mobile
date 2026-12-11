@@ -99,7 +99,7 @@ export default function Settings() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto pb-12 space-y-8 animate-fade-in">
+    <div className="w-full max-w-4xl mx-auto p-4 md:p-8 pb-28 md:pb-24 space-y-8 animate-fade-in">
       <Helmet>
         <title>Settings - StudyOS</title>
       </Helmet>
@@ -111,8 +111,8 @@ export default function Settings() {
         <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-        <div className="md:col-span-1 space-y-2">
+      <div className="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-6 md:gap-8">
+        <div className="md:sticky md:top-8 md:self-start space-y-1.5">
           <h2 className="text-xl font-semibold flex items-center gap-2">
             <User className="w-5 h-5 text-muted-foreground" />
             Profile
@@ -122,14 +122,14 @@ export default function Settings() {
           </p>
         </div>
         
-        <div className="md:col-span-2 bg-card border rounded-2xl p-6 shadow-sm space-y-6">
+        <div className="bg-card border rounded-2xl p-6 shadow-sm space-y-6">
           <div>
             <div>
               <label className="block text-sm font-medium mb-1 text-muted-foreground">Username</label>
-              <div className="text-lg font-medium">@{user?.username || 'unclaimed'}</div>
+              <div className="text-lg font-medium mb-4 break-all">@{user?.username || 'unclaimed'}</div>
             </div>
             <label className="block text-sm font-medium mb-1 text-muted-foreground">Email</label>
-            <div className="text-lg font-medium">{user?.email || 'student@example.com'}</div>
+            <div className="text-lg font-medium break-all">{user?.email || 'student@example.com'}</div>
           </div>
           <div>
             <label className="block text-sm font-medium mb-1 text-muted-foreground">Class & Board</label>
@@ -359,8 +359,8 @@ export default function Settings() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-8 pt-8 border-t border-border/50">
-        <div className="md:col-span-1 space-y-2">
+      <div className="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-6 md:gap-8 pt-8 border-t border-border/50">
+        <div className="md:sticky md:top-8 md:self-start space-y-1.5">
           <h2 className="text-xl font-semibold flex items-center gap-2">
             <Puzzle className="w-5 h-5 text-muted-foreground" />
             Extensions
@@ -370,7 +370,7 @@ export default function Settings() {
           </p>
         </div>
         
-        <div className="md:col-span-2 bg-gradient-to-br from-card to-muted/30 border rounded-2xl p-8 shadow-sm space-y-6">
+        <div className="bg-gradient-to-br from-card to-muted/30 border rounded-2xl p-6 md:p-8 shadow-sm space-y-6">
           <div className="flex items-start justify-between">
             <div>
               <h3 className="text-2xl font-bold flex items-center gap-2 mb-2">

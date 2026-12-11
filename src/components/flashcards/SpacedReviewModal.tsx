@@ -82,7 +82,7 @@ export default function SpacedReviewModal({
               ? { duration: 0.15 }
               : { type: 'spring', stiffness: 380, damping: 28 }
           }
-          className="w-full max-w-md glass-strong rounded-[28px] p-6 text-center overflow-hidden"
+          className="relative w-full max-w-md glass-strong rounded-[28px] p-6 text-center overflow-hidden"
         >
           <div className="relative z-10">
             <Brain className="w-12 h-12 text-primary mx-auto mb-3 opacity-80" />

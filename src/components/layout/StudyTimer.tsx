@@ -114,7 +114,7 @@ export default function StudyTimer() {
         <button
           onClick={() => setIsMinimized(false)}
           className={cn(
-            "flex items-center space-x-1.5 px-3 py-2 rounded-full glass text-xs font-mono transition-all hover:scale-105 active:scale-95",
+            "relative flex items-center space-x-1.5 px-3 py-2 rounded-full glass text-xs font-mono transition-all hover:scale-105 active:scale-95",
             isRunning ? "ring-1 ring-primary/50 text-primary" : "text-muted-foreground hover:text-foreground"
           )}
           title="Open Study Timer"

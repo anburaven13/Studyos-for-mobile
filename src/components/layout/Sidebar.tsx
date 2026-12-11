@@ -55,7 +55,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
         "w-64 md:w-60 border-r md:border-r-0 bg-card md:bg-transparent md:glass shadow-sm h-screen md:h-[calc(100vh-24px)] flex flex-col fixed left-0 top-0 md:left-3 md:top-3 md:rounded-[28px] z-50 transition-transform duration-300 ease-in-out overflow-hidden",
         isOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
       )}>
-        <div className="h-16 flex items-center px-6 border-b md:border-white/10 relative z-10">
+        <div className="h-14 flex items-center px-5 border-b border-border/50 md:border-white/10 relative z-10 flex-shrink-0">
           <span className="font-bold text-lg tracking-tight flex items-center space-x-2">
             <img src="/favicon.svg" alt="StudyOS" className="w-6 h-6 rounded-md object-contain shadow-sm border border-white/10" />
             <span>StudyOS</span>
@@ -68,7 +68,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
         </div>
 
         {/* Quick Command Palette Trigger Button */}
-        <div className="px-4 pt-3 pb-1">
+        <div className="px-3.5 pt-2.5 pb-1 relative z-10 flex-shrink-0">
           <button
             onClick={() => {
               openCommandPalette();
@@ -86,8 +86,8 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
           </button>
         </div>
         
-        <div className="flex-1 py-4 px-4 space-y-1 overflow-y-auto">
-          <p className="px-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">Main Menu</p>
+        <div className="flex-1 py-2.5 px-3 space-y-0.5 overflow-y-auto thin-scrollbar relative z-10">
+          <p className="px-2.5 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mb-1.5">Main Menu</p>
           {navItems.map((item) => (
             <NavLink
               key={item.to}
@@ -96,7 +96,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
               onClick={onClose}
               className={({ isActive }) =>
                 cn(
-                  "flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200",
+                  "flex items-center space-x-3 px-2.5 py-2 rounded-lg text-sm font-medium transition-all duration-200",
                   isActive 
                     ? "bg-primary/10 text-primary shadow-[inset_2px_0_0_0_hsl(var(--primary))]" 
                     : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
@@ -114,20 +114,20 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
               openMathGrapher();
               onClose?.();
             }}
-            className="w-full flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-all duration-200 text-left"
+            className="w-full flex items-center space-x-3 px-2.5 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-all duration-200 text-left"
           >
             <LineChart className="w-4 h-4 text-indigo-400" />
             <span>Math Grapher</span>
             <span className="ml-auto text-[10px] px-1.5 py-0.5 bg-indigo-500/10 text-indigo-400 font-mono rounded">Mafs</span>
           </button>
 
-          <p className="px-2 text-xs font-semibold text-muted-foreground uppercase tracking-wider mt-6 mb-2">Help & Support</p>
+          <p className="px-2.5 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider mt-4 mb-1.5">Help & Support</p>
           <NavLink
             to="/faq"
             onClick={onClose}
             className={({ isActive }) =>
               cn(
-                "flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200",
+                "flex items-center space-x-3 px-2.5 py-2 rounded-lg text-sm font-medium transition-all duration-200",
                 isActive 
                   ? "bg-primary/10 text-primary shadow-[inset_2px_0_0_0_hsl(var(--primary))]" 
                   : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
@@ -142,7 +142,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
             onClick={onClose}
             className={({ isActive }) =>
               cn(
-                "flex items-center space-x-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-all duration-200",
+                "flex items-center space-x-3 px-2.5 py-2 rounded-lg text-sm font-medium transition-all duration-200",
                 isActive 
                   ? "bg-primary/10 text-primary shadow-[inset_2px_0_0_0_hsl(var(--primary))]" 
                   : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
@@ -154,7 +154,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
           </NavLink>
         </div>
 
-        <div className="p-4 border-t md:border-white/10 relative z-10">
+        <div className="p-3 border-t border-border/50 md:border-white/10 relative z-10 flex-shrink-0">
           <NavLink 
             to="/app/settings"
             onClick={onClose}

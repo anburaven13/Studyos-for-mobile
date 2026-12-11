@@ -60,7 +60,7 @@ export default function AppLayout() {
       
       <main
         className={cn(
-          "flex-1 md:ml-64 min-h-screen flex flex-col relative z-0",
+          "flex-1 md:ml-[264px] min-h-screen flex flex-col relative z-0",
           !location.pathname.startsWith('/app/notes') &&
             !location.pathname.startsWith('/app/messages') &&
             "pb-28 md:pb-0"

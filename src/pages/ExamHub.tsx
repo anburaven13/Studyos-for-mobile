@@ -187,7 +187,7 @@ export default function ExamHub() {
   }
 
   return (
-    <div className="p-4 md:p-8 max-w-5xl mx-auto w-full h-[calc(100vh-4rem)] flex flex-col relative">
+    <div className="p-4 md:p-8 pb-28 md:pb-16 max-w-5xl mx-auto w-full flex flex-col relative">
       <div className="mb-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight">Exam Hub</h1>
@@ -263,21 +263,23 @@ export default function ExamHub() {
                   </div>
                 </div>
                 
-                <div className="relative w-full h-3 bg-muted rounded-full overflow-hidden">
-                  <div 
-                    className={cn("absolute top-0 left-0 h-full transition-all duration-300", getConfidenceBarColor(sub.confidence))}
-                    style={{ width: `${sub.confidence}%` }}
+                <div className="relative w-full h-5 flex items-center">
+                  <div className="w-full h-2.5 bg-muted rounded-full overflow-hidden">
+                    <div 
+                      className={cn("h-full transition-all duration-300 rounded-full", getConfidenceBarColor(sub.confidence))}
+                      style={{ width: `${sub.confidence}%` }}
+                    />
+                  </div>
+                  <input 
+                    type="range" 
+                    min="0" 
+                    max="100" 
+                    value={sub.confidence} 
+                    onChange={(e) => handleSliderChange(i, parseInt(e.target.value))}
+                    aria-label={`${sub.name} confidence`}
+                    className="absolute inset-0 w-full h-full bg-transparent appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary [&::-webkit-slider-thumb]:shadow-sm [&::-webkit-slider-thumb]:border-2 [&::-webkit-slider-thumb]:border-background"
                   />
                 </div>
-                
-                <input 
-                  type="range" 
-                  min="0" 
-                  max="100" 
-                  value={sub.confidence} 
-                  onChange={(e) => handleSliderChange(i, parseInt(e.target.value))}
-                  className="w-full h-1 bg-transparent appearance-none cursor-pointer [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-primary"
-                />
               </div>
             ))}
           </div>
