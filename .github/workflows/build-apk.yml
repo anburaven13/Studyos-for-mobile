@@ -93,6 +93,5 @@ jobs:
           body: ${{ env.BODY }}
           files: |
             android/app/build/outputs/apk/release/StudyOS-Release-Signed.apk
-            android/app/studyos-release-key.jks
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

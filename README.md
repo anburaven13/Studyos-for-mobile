@@ -17,9 +17,10 @@
   </p>
 
   <p align="center">
-    <a href="https://github.com/anburaven13/Studyos-Mobile/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=for-the-badge&color=4F46E5" alt="License"></a>
-    <img src="https://img.shields.io/badge/React_Native-Ready-blue?style=for-the-badge&logo=react&logoColor=white&color=61DAFB" alt="React">
-    <img src="https://img.shields.io/badge/TypeScript-Ready-blue?style=for-the-badge&logo=typescript&logoColor=white&color=3178C6" alt="TypeScript">
+    <a href="https://github.com/anburaven13/Studyos-for-mobile/blob/master/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg?style=for-the-badge&color=4F46E5" alt="License"></a>
+    <a href="https://github.com/anburaven13/Studyos-for-mobile/releases/latest"><img src="https://img.shields.io/badge/Android-APK_Release-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android APK"></a>
+    <img src="https://img.shields.io/badge/Capacitor-8.5-blue?style=for-the-badge&logo=capacitor&logoColor=white&color=119EFF" alt="Capacitor">
+    <img src="https://img.shields.io/badge/React_19-TypeScript-blue?style=for-the-badge&logo=react&logoColor=white&color=3178C6" alt="React 19 + TypeScript">
     <img src="https://img.shields.io/badge/AI-Powered-orange?style=for-the-badge&logo=google-gemini&logoColor=white&color=FF6B6B" alt="AI Powered">
   </p>
 </div>
@@ -42,8 +43,8 @@ Get a powerful, at-a-glance view of your academic day on the go. See your next c
 ### 📝 **Persistent, Cloud-Synced Notes**
 Access your rich-text notes anywhere. Everything syncs instantly with the web dashboard.
 
-### 🧠 **AI Tutor & Flashcard Generator**
-StudyOS integrates deeply with **Google's Gemini 3.7 Flash** model.
+### 🧠 **AI Tutor & FSRS Flashcards**
+StudyOS integrates with **Google Gemini & Gemma** multimodal models.
 - **AI Chat:** Get instant explanations directly in your pocket.
 - **Vision AI:** Snap photos of your worksheets with your phone camera and get instant AI analysis.
 - **Smart Flashcards:** Swipe through flashcards while commuting or waiting in line.
@@ -59,10 +60,16 @@ StudyOS Mobile is built with modern web-to-mobile technologies:
 
 | Category | Technology |
 |---|---|
-| **Mobile Framework** | Capacitor / React Native / Ionic (depending on build) |
+| **Mobile Framework** | Capacitor 8 (Android) |
 | **Frontend Ecosystem** | React 19, TypeScript, Vite, Tailwind CSS |
 | **Backend & Database** | Connects to StudyOS Vercel Serverless API |
-| **AI Integration** | Google GenAI SDK (Gemini 3.7 Flash) |
+| **AI Integration** | Google GenAI SDK (Gemini & Gemma) |
+
+<br/>
+
+## 📲 Download (Android)
+
+Download the latest signed APK (`StudyOS-Release-Signed.apk`) directly from [GitHub Releases](https://github.com/anburaven13/Studyos-for-mobile/releases/latest) or install and auto-update via **Komi Store**.
 
 <br/>
 
@@ -77,8 +84,8 @@ Follow these instructions to set up StudyOS Mobile locally.
 
 ### 2. Clone the Repository
 ```bash
-git clone https://github.com/anburaven13/Studyos-Mobile.git
-cd "Studyos for mobile"
+git clone https://github.com/anburaven13/Studyos-for-mobile.git
+cd Studyos-for-mobile
 ```
 
 ### 3. Install Dependencies
