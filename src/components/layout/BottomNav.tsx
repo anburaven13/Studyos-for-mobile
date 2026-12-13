@@ -259,8 +259,8 @@ export default function BottomNav() {
         style={
           useHighQualityLens
             ? {
-                backdropFilter: 'blur(8px) saturate(1.85) brightness(1.04) url(#lens)',
-                WebkitBackdropFilter: 'blur(8px) saturate(1.85) brightness(1.04) url(#lens)',
+                backdropFilter: 'blur(3px) saturate(1.8) brightness(1.04) url(#lens)',
+                WebkitBackdropFilter: 'blur(3px) saturate(1.8) brightness(1.04) url(#lens)',
               }
             : undefined
         }
@@ -286,7 +286,7 @@ export default function BottomNav() {
                     <motion.div
                       layoutId="liquid-drop"
                       style={{ borderRadius: 9999 }}
-                      className="absolute inset-0 rounded-full bg-white/25 dark:bg-white/12 ring-1 ring-slate-900/20 dark:ring-white/45 shadow-sm"
+                      className="absolute inset-0 rounded-full bg-white/15 dark:bg-white/10 ring-1 ring-slate-900/25 dark:ring-white/45 shadow-sm"
                       initial={false}
                       transition={
                         shouldReduceMotion
@@ -323,7 +323,7 @@ export default function BottomNav() {
                 <motion.div
                   layoutId="liquid-drop"
                   style={{ borderRadius: 9999 }}
-                  className="absolute inset-0 rounded-full bg-white/25 dark:bg-white/12 ring-1 ring-slate-900/20 dark:ring-white/45 shadow-sm"
+                  className="absolute inset-0 rounded-full bg-white/15 dark:bg-white/10 ring-1 ring-slate-900/25 dark:ring-white/45 shadow-sm"
                   initial={false}
                   transition={
                     shouldReduceMotion

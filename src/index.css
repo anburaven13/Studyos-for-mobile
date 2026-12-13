@@ -34,8 +34,8 @@
 
     --radius: 0.5rem;
 
-    --glass-tint: 240 245 255 / .18;
-    --glass-tint-strong: 240 245 255 / .52;
+    --glass-tint: 255 255 255 / .06;
+    --glass-tint-strong: 245 247 252 / .38;
     --glass-shadow: 15 23 42 / .18;
     --glass-outline: 15 23 42 / .32;
     --glass-rim-start: 15 23 42 / .38;
@@ -79,8 +79,8 @@
     --input: 240 4% 14%;
     --ring: 258 90% 66%;
 
-    --glass-tint: 20 22 32 / .18;
-    --glass-tint-strong: 16 18 26 / .52;
+    --glass-tint: 24 24 32 / .10;
+    --glass-tint-strong: 16 18 26 / .42;
     --glass-shadow: 0 0 0 / .55;
     --glass-outline: 255 255 255 / .24;
     --glass-rim-start: 255 255 255 / .58;
@@ -104,7 +104,7 @@
 @layer components {
   .glass,
   .glass-strong {
-    @apply backdrop-blur-[8px] backdrop-saturate-[1.85] backdrop-brightness-[1.04];
+    @apply backdrop-blur-[3px] backdrop-saturate-[1.8] backdrop-brightness-[1.04];
     background: rgb(var(--glass-tint));
     border: 1px solid rgb(var(--glass-outline));
     box-shadow:
@@ -118,7 +118,7 @@
   }
 
   .glass-strong {
-    @apply backdrop-blur-[28px] backdrop-saturate-[2] backdrop-brightness-[1.04];
+    @apply backdrop-blur-[14px] backdrop-saturate-[1.9] backdrop-brightness-[1.04];
     background: rgb(var(--glass-tint-strong));
     box-shadow:
       0 18px 48px rgb(var(--glass-shadow)),
