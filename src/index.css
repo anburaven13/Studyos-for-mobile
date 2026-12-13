@@ -34,15 +34,15 @@
 
     --radius: 0.5rem;
 
-    --glass-tint: 202 211 226 / .44;
-    --glass-tint-strong: 218 225 236 / .80;
-    --glass-shadow: 15 23 42 / .20;
-    --glass-outline: 15 23 42 / .36;
-    --glass-rim-start: 15 23 42 / .42;
-    --glass-rim-mid: 15 23 42 / .16;
-    --glass-rim-end: 255 255 255 / .84;
+    --glass-tint: 240 245 255 / .18;
+    --glass-tint-strong: 240 245 255 / .52;
+    --glass-shadow: 15 23 42 / .18;
+    --glass-outline: 15 23 42 / .32;
+    --glass-rim-start: 15 23 42 / .38;
+    --glass-rim-mid: 15 23 42 / .14;
+    --glass-rim-end: 255 255 255 / .80;
     --glass-inset-top: 255 255 255 / .70;
-    --glass-inset-glow: 15 23 42 / .06;
+    --glass-inset-glow: 15 23 42 / .05;
   }
 
   .dark {
@@ -79,8 +79,8 @@
     --input: 240 4% 14%;
     --ring: 258 90% 66%;
 
-    --glass-tint: 22 24 34 / .34;
-    --glass-tint-strong: 16 18 26 / .76;
+    --glass-tint: 20 22 32 / .18;
+    --glass-tint-strong: 16 18 26 / .52;
     --glass-shadow: 0 0 0 / .55;
     --glass-outline: 255 255 255 / .24;
     --glass-rim-start: 255 255 255 / .58;
@@ -104,7 +104,7 @@
 @layer components {
   .glass,
   .glass-strong {
-    @apply backdrop-blur-[16px] backdrop-saturate-[1.9] backdrop-brightness-[1.06];
+    @apply backdrop-blur-[8px] backdrop-saturate-[1.85] backdrop-brightness-[1.04];
     background: rgb(var(--glass-tint));
     border: 1px solid rgb(var(--glass-outline));
     box-shadow:

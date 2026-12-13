@@ -254,16 +254,15 @@ export default function BottomNav() {
         transition={
           shouldReduceMotion
             ? { duration: 0.15 }
-            : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
+            : { type: 'spring', stiffness: 400, damping: 28 }
         }
         style={
           useHighQualityLens
             ? {
-                backdropFilter: 'blur(16px) saturate(1.9) brightness(1.06) url(#lens)',
-                WebkitBackdropFilter: 'blur(16px) saturate(1.9) brightness(1.06) url(#lens)',
-                willChange: 'transform, opacity',
+                backdropFilter: 'blur(8px) saturate(1.85) brightness(1.04) url(#lens)',
+                WebkitBackdropFilter: 'blur(8px) saturate(1.85) brightness(1.04) url(#lens)',
               }
-            : { willChange: 'transform, opacity' }
+            : undefined
         }
         className={cn(
           'fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] z-40 md:hidden',
@@ -286,12 +285,13 @@ export default function BottomNav() {
                   {isActive && (
                     <motion.div
                       layoutId="liquid-drop"
-                      className="absolute inset-0 rounded-full bg-white/45 dark:bg-white/12 ring-1 ring-slate-900/15 dark:ring-white/45 shadow-sm"
+                      style={{ borderRadius: 9999 }}
+                      className="absolute inset-0 rounded-full bg-white/25 dark:bg-white/12 ring-1 ring-slate-900/20 dark:ring-white/45 shadow-sm"
                       initial={false}
                       transition={
                         shouldReduceMotion
                           ? { duration: 0.15 }
-                          : { type: 'spring', stiffness: 460, damping: 36, mass: 0.8 }
+                          : { type: 'spring', stiffness: 400, damping: 25 }
                       }
                     />
                   )}
@@ -322,12 +322,13 @@ export default function BottomNav() {
               {(isMoreOpen || isAnyMoreActive) && (
                 <motion.div
                   layoutId="liquid-drop"
-                  className="absolute inset-0 rounded-full bg-white/45 dark:bg-white/12 ring-1 ring-slate-900/15 dark:ring-white/45 shadow-sm"
+                  style={{ borderRadius: 9999 }}
+                  className="absolute inset-0 rounded-full bg-white/25 dark:bg-white/12 ring-1 ring-slate-900/20 dark:ring-white/45 shadow-sm"
                   initial={false}
                   transition={
                     shouldReduceMotion
                       ? { duration: 0.15 }
-                      : { type: 'spring', stiffness: 460, damping: 36, mass: 0.8 }
+                      : { type: 'spring', stiffness: 400, damping: 25 }
                   }
                 />
               )}
