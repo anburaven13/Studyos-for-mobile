@@ -4,13 +4,14 @@ import Sidebar from './Sidebar';
 import BottomNav from './BottomNav';
 import StudyTimer from './StudyTimer';
 import { useHotkeys } from 'react-hotkeys-hook';
-import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import { motion, useReducedMotion } from 'motion/react';
 import { Menu } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import UsernamePromptModal from './UsernamePromptModal';
-import CommandPalette from '../CommandPalette';
-import InteractiveGrapher from '../math/InteractiveGrapher';
 import { RouteSkeletonLoader } from '../skeletons/PageSkeletons';
+
+const CommandPalette = React.lazy(() => import('../CommandPalette'));
+const InteractiveGrapher = React.lazy(() => import('../math/InteractiveGrapher'));
 
 export default function AppLayout() {
   const navigate = useNavigate();
@@ -46,14 +47,21 @@ export default function AppLayout() {
 
   return (
     <div className="min-h-screen bg-background text-foreground flex flex-col md:flex-row relative selection:bg-primary/30 overflow-x-clip">
-      {/* Premium Glass Background - High-Intensity Ambient Lights */}
-      <div className="fixed inset-0 pointer-events-none -z-10 overflow-hidden">
+      {/* Lightweight Ambient Lights (pure radial gradients — avoids heavy mobile GPU blur repaints) */}
+      <div className="fixed inset-0 pointer-events-none -z-10 overflow-hidden" aria-hidden="true">
         <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808008_1px,transparent_1px),linear-gradient(to_bottom,#80808008_1px,transparent_1px)] bg-[size:24px_24px]"></div>
-        
-        {/* Strong atmospheric glows specifically placed behind the Sidebar and Header to force glass distortion */}
-        <div className="absolute -top-20 -left-20 w-[500px] h-[500px] rounded-full bg-indigo-400/55 dark:bg-indigo-600/30 blur-[100px] mix-blend-normal dark:mix-blend-screen animate-ambient-drift"></div>
-        <div className="absolute top-1/3 -left-32 w-[400px] h-[600px] rounded-full bg-purple-400/50 dark:bg-purple-600/20 blur-[120px] mix-blend-normal dark:mix-blend-screen animate-ambient-drift-slow"></div>
-        <div className="absolute -bottom-40 left-1/4 w-[600px] h-[600px] rounded-full bg-blue-400/50 dark:bg-blue-600/20 blur-[120px] mix-blend-normal dark:mix-blend-screen animate-ambient-drift"></div>
+        <div
+          className="absolute -top-24 -left-24 w-[460px] h-[460px] rounded-full opacity-55 dark:opacity-35"
+          style={{ background: 'radial-gradient(circle, rgba(99,102,241,0.45) 0%, transparent 70%)' }}
+        />
+        <div
+          className="hidden md:block absolute top-1/3 -left-32 w-[420px] h-[520px] rounded-full opacity-45 dark:opacity-25"
+          style={{ background: 'radial-gradient(circle, rgba(168,85,247,0.4) 0%, transparent 70%)' }}
+        />
+        <div
+          className="absolute -bottom-36 left-1/4 w-[520px] h-[520px] rounded-full opacity-45 dark:opacity-25"
+          style={{ background: 'radial-gradient(circle, rgba(59,130,246,0.4) 0%, transparent 70%)' }}
+        />
       </div>
 
       <Sidebar isOpen={isMobileMenuOpen} onClose={() => setIsMobileMenuOpen(false)} />
@@ -84,34 +92,37 @@ export default function AppLayout() {
           </button>
         </div>
         
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={location.pathname}
-            initial={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: 12 }}
-            animate={shouldReduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-            exit={shouldReduceMotion ? { opacity: 0 } : { opacity: 0, y: -12 }}
-            transition={
-              shouldReduceMotion
-                ? { duration: 0.15 }
-                : { type: 'spring', stiffness: 320, damping: 28 }
-            }
-            className="flex-1 flex flex-col w-full h-full min-h-0"
-          >
-            <React.Suspense fallback={<RouteSkeletonLoader />}>
-              <Outlet />
-            </React.Suspense>
-          </motion.div>
-        </AnimatePresence>
+        <motion.div
+          key={location.pathname}
+          initial={shouldReduceMotion ? false : { opacity: 0.85, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={
+            shouldReduceMotion
+              ? { duration: 0.1 }
+              : { duration: 0.16, ease: [0.22, 1, 0.36, 1] }
+          }
+          className="flex-1 flex flex-col w-full h-full min-h-0"
+        >
+          <React.Suspense fallback={<RouteSkeletonLoader />}>
+            <Outlet />
+          </React.Suspense>
+        </motion.div>
       </main>
       <BottomNav />
       <StudyTimer />
       <UsernamePromptModal />
-      <CommandPalette onOpenMathGrapher={() => setIsMathGrapherOpen(true)} />
-      <InteractiveGrapher 
-        isOpen={isMathGrapherOpen} 
-        onClose={() => setIsMathGrapherOpen(false)} 
-        initialEquation={mathEquation}
-      />
+      <React.Suspense fallback={null}>
+        <CommandPalette onOpenMathGrapher={() => setIsMathGrapherOpen(true)} />
+      </React.Suspense>
+      {isMathGrapherOpen && (
+        <React.Suspense fallback={null}>
+          <InteractiveGrapher
+            isOpen={isMathGrapherOpen}
+            onClose={() => setIsMathGrapherOpen(false)}
+            initialEquation={mathEquation}
+          />
+        </React.Suspense>
+      )}
     </div>
   );
 }

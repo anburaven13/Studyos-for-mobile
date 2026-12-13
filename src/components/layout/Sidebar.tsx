@@ -19,8 +19,6 @@ import {
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useAuth } from '../../lib/AuthContext';
-import { openCommandPalette } from '../CommandPalette';
-import { openMathGrapher } from '../math/InteractiveGrapher';
 
 const navItems = [
   { icon: LayoutDashboard, label: 'Dashboard', to: '/app' },
@@ -71,7 +69,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
         <div className="px-3.5 pt-2.5 pb-1 relative z-10 flex-shrink-0">
           <button
             onClick={() => {
-              openCommandPalette();
+              window.dispatchEvent(new CustomEvent('studyos:open-command-palette'));
               onClose?.();
             }}
             className="w-full flex items-center justify-between px-3 py-2 rounded-lg bg-muted/40 hover:bg-muted text-xs text-muted-foreground hover:text-foreground border border-border/60 transition-all shadow-sm"
@@ -111,7 +109,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
           {/* Math Grapher Tool Item */}
           <button
             onClick={() => {
-              openMathGrapher();
+              window.dispatchEvent(new CustomEvent('studyos:open-math-grapher'));
               onClose?.();
             }}
             className="w-full flex items-center space-x-3 px-2.5 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground transition-all duration-200 text-left"

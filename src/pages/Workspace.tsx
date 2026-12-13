@@ -4,6 +4,7 @@ import Markdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
+import 'katex/dist/katex.min.css';
 import rehypeRaw from 'rehype-raw';
 import { simulateAiResponse, prepareMultimodalAttachments, type ChatImageAttachment } from '../lib/aiService';
 import { cn } from '../lib/utils';

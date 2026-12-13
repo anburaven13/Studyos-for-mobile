@@ -3,11 +3,11 @@ import { BrowserRouter, Routes, Route, useLocation } from 'react-router-dom';
 import { HelmetProvider } from 'react-helmet-async';
 import { AuthProvider } from './lib/AuthContext';
 import { ThemeProvider } from './components/ThemeProvider';
-import AppLayout from './components/layout/AppLayout';
 import ProtectedRoute from './components/layout/ProtectedRoute';
 import { RootSkeletonLoader } from './components/skeletons/PageSkeletons';
 
-// Code-splitting routes for better performance (LCP/Initial Load)
+// Code-splitting routes & authenticated shell for faster initial web & mobile load
+const AppLayout = React.lazy(() => import('./components/layout/AppLayout'));
 const Login = React.lazy(() => import('./pages/Login'));
 const Onboarding = React.lazy(() => import('./pages/Onboarding'));
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
