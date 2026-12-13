@@ -45,7 +45,7 @@ export default function AppLayout() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col md:flex-row relative selection:bg-primary/30">
+    <div className="min-h-screen bg-background text-foreground flex flex-col md:flex-row relative selection:bg-primary/30 overflow-x-clip">
       {/* Premium Glass Background - High-Intensity Ambient Lights */}
       <div className="fixed inset-0 pointer-events-none -z-10 overflow-hidden">
         <div className="absolute inset-0 bg-[linear-gradient(to_right,#80808008_1px,transparent_1px),linear-gradient(to_bottom,#80808008_1px,transparent_1px)] bg-[size:24px_24px]"></div>
@@ -60,7 +60,7 @@ export default function AppLayout() {
       
       <main
         className={cn(
-          "flex-1 md:ml-[264px] min-h-screen flex flex-col relative z-0",
+          "flex-1 min-w-0 md:ml-[264px] min-h-screen flex flex-col relative z-0",
           !location.pathname.startsWith('/app/notes') &&
             !location.pathname.startsWith('/app/messages') &&
             "pb-28 md:pb-0"

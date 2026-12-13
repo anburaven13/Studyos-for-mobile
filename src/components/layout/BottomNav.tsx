@@ -15,7 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
+import { motion, AnimatePresence, LayoutGroup, useReducedMotion } from 'motion/react';
 
 const mobileNavItems = [
   { icon: LayoutDashboard, label: 'Dashboard', to: '/app', end: true },
@@ -46,7 +46,6 @@ export default function BottomNav() {
   const [isMoreOpen, setIsMoreOpen] = useState(false);
   const [isVisibleOnScroll, setIsVisibleOnScroll] = useState(true);
   const [isKeyboardOpen, setIsKeyboardOpen] = useState(false);
-  const [isSquashing, setIsSquashing] = useState(false);
   const [glassQuality, setGlassQuality] = useState<'standard' | 'high'>(() => {
     if (typeof window === 'undefined') return 'standard';
     return localStorage.getItem('studyos_glass_quality') === 'high' ? 'high' : 'standard';
@@ -59,24 +58,18 @@ export default function BottomNav() {
   const useHighQualityLens = glassQuality === 'high' && isChromium;
 
   const lastScrollY = useRef(0);
-  const prevPathRef = useRef(location.pathname);
+  const routeChangedAtRef = useRef(0);
 
   const isAnyMoreActive = moreNavItems.some((item) => isRouteActive(location.pathname, item));
 
-  // Close the "More" sheet on route change and trigger subtle capsule squash-and-stretch
+  // Close the "More" sheet on route change and ensure dock is visible
   useEffect(() => {
     setIsMoreOpen(false);
     setIsVisibleOnScroll(true);
-
-    if (prevPathRef.current !== location.pathname) {
-      prevPathRef.current = location.pathname;
-      if (!shouldReduceMotion) {
-        setIsSquashing(true);
-        const timer = window.setTimeout(() => setIsSquashing(false), 180);
-        return () => window.clearTimeout(timer);
-      }
-    }
-  }, [location.pathname, shouldReduceMotion]);
+    setIsKeyboardOpen(false);
+    routeChangedAtRef.current = Date.now();
+    lastScrollY.current = Math.max(0, window.scrollY);
+  }, [location.pathname]);
 
   // Close sheet on Escape key
   useEffect(() => {
@@ -109,7 +102,11 @@ export default function BottomNav() {
   // Hide on scroll down, show on scroll up; always show at top
   useEffect(() => {
     const handleScroll = () => {
-      const currentY = window.scrollY;
+      const currentY = Math.max(0, window.scrollY);
+      if (Date.now() - routeChangedAtRef.current < 600) {
+        lastScrollY.current = currentY;
+        return;
+      }
       if (currentY <= 16) {
         setIsVisibleOnScroll(true);
         lastScrollY.current = currentY;
@@ -117,12 +114,13 @@ export default function BottomNav() {
       }
 
       const delta = currentY - lastScrollY.current;
-      if (delta > 8) {
+      if (delta > 10) {
         setIsVisibleOnScroll(false);
-      } else if (delta < -8) {
+        lastScrollY.current = currentY;
+      } else if (delta < -10) {
         setIsVisibleOnScroll(true);
+        lastScrollY.current = currentY;
       }
-      lastScrollY.current = currentY;
     };
 
     window.addEventListener('scroll', handleScroll, { passive: true });
@@ -200,16 +198,23 @@ export default function BottomNav() {
       }, 100);
     };
 
-    window.visualViewport?.addEventListener('resize', handleViewportResize);
-    document.addEventListener('focusin', handleFocusIn);
-    document.addEventListener('focusout', handleFocusOut);
+    const hasVisualViewport = typeof window !== 'undefined' && Boolean(window.visualViewport);
+    if (hasVisualViewport) {
+      window.visualViewport?.addEventListener('resize', handleViewportResize);
+    } else {
+      document.addEventListener('focusin', handleFocusIn);
+      document.addEventListener('focusout', handleFocusOut);
+    }
 
     return () => {
       cancelled = true;
       listenerHandles.forEach((h) => h.remove?.());
-      window.visualViewport?.removeEventListener('resize', handleViewportResize);
-      document.removeEventListener('focusin', handleFocusIn);
-      document.removeEventListener('focusout', handleFocusOut);
+      if (hasVisualViewport) {
+        window.visualViewport?.removeEventListener('resize', handleViewportResize);
+      } else {
+        document.removeEventListener('focusin', handleFocusIn);
+        document.removeEventListener('focusout', handleFocusOut);
+      }
     };
   }, []);
 
@@ -245,101 +250,102 @@ export default function BottomNav() {
         animate={{
           y: isDockVisible && !isMoreOpen ? 0 : 96,
           opacity: isDockVisible && !isMoreOpen ? 1 : 0,
-          scaleX: isSquashing && !shouldReduceMotion ? 1.02 : 1,
-          scaleY: isSquashing && !shouldReduceMotion ? 0.98 : 1,
         }}
         transition={
           shouldReduceMotion
             ? { duration: 0.15 }
-            : { type: 'spring', stiffness: 400, damping: 28 }
+            : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }
         }
         style={
           useHighQualityLens
             ? {
                 backdropFilter: 'blur(16px) saturate(1.9) brightness(1.06) url(#lens)',
                 WebkitBackdropFilter: 'blur(16px) saturate(1.9) brightness(1.06) url(#lens)',
+                willChange: 'transform, opacity',
               }
-            : undefined
+            : { willChange: 'transform, opacity' }
         }
         className={cn(
           'fixed inset-x-3 bottom-[calc(12px+env(safe-area-inset-bottom))] z-40 md:hidden',
-          'h-16 rounded-full glass [will-change:transform]',
+          'h-16 rounded-full glass',
           (!isDockVisible || isMoreOpen) && 'pointer-events-none'
         )}
       >
-        <div className="relative z-10 grid grid-cols-5 items-center h-full px-1.5 gap-1">
-          {primaryNavItems.map((item) => {
-            const isActive = isRouteActive(location.pathname, item) && !isMoreOpen;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                aria-current={isActive ? 'page' : undefined}
-                className="relative flex items-center justify-center h-12 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                {isActive && (
-                  <motion.div
-                    layoutId="liquid-drop"
-                    className="absolute inset-0 rounded-full bg-white/45 dark:bg-white/12 ring-1 ring-slate-900/15 dark:ring-white/45 shadow-sm"
-                    initial={false}
-                    transition={
-                      shouldReduceMotion
-                        ? { duration: 0.15 }
-                        : { type: 'spring', stiffness: 400, damping: 25 }
-                    }
-                  />
-                )}
-                <motion.div
-                  whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
-                  className={cn(
-                    'relative z-10 flex flex-col items-center justify-center gap-0.5 px-2 py-1 transition-colors',
-                    isActive ? 'text-foreground' : 'text-muted-foreground'
-                  )}
+        <LayoutGroup id="mobile-bottom-nav">
+          <div className="relative z-10 grid grid-cols-5 items-center h-full px-1.5 gap-1">
+            {primaryNavItems.map((item) => {
+              const isActive = isRouteActive(location.pathname, item) && !isMoreOpen;
+              return (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  end={item.end}
+                  aria-current={isActive ? 'page' : undefined}
+                  className="relative flex items-center justify-center h-12 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                  <item.icon className="w-5 h-5 shrink-0" />
-                  <span className="text-[10.5px] font-semibold leading-none whitespace-nowrap">
-                    {item.label}
-                  </span>
-                </motion.div>
-              </NavLink>
-            );
-          })}
+                  {isActive && (
+                    <motion.div
+                      layoutId="liquid-drop"
+                      className="absolute inset-0 rounded-full bg-white/45 dark:bg-white/12 ring-1 ring-slate-900/15 dark:ring-white/45 shadow-sm"
+                      initial={false}
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0.15 }
+                          : { type: 'spring', stiffness: 460, damping: 36, mass: 0.8 }
+                      }
+                    />
+                  )}
+                  <motion.div
+                    whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
+                    className={cn(
+                      'relative z-10 flex flex-col items-center justify-center gap-0.5 px-2 py-1 transition-colors',
+                      isActive ? 'text-foreground' : 'text-muted-foreground'
+                    )}
+                  >
+                    <item.icon className="w-5 h-5 shrink-0" />
+                    <span className="text-[10.5px] font-semibold leading-none whitespace-nowrap">
+                      {item.label}
+                    </span>
+                  </motion.div>
+                </NavLink>
+              );
+            })}
 
-          {/* More slot */}
-          <button
-            type="button"
-            onClick={() => setIsMoreOpen((prev) => !prev)}
-            aria-expanded={isMoreOpen}
-            aria-label="More navigation routes"
-            className="relative flex items-center justify-center h-12 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          >
-            {(isMoreOpen || isAnyMoreActive) && (
-              <motion.div
-                layoutId="liquid-drop"
-                className="absolute inset-0 rounded-full bg-white/45 dark:bg-white/12 ring-1 ring-slate-900/15 dark:ring-white/45 shadow-sm"
-                initial={false}
-                transition={
-                  shouldReduceMotion
-                    ? { duration: 0.15 }
-                    : { type: 'spring', stiffness: 400, damping: 25 }
-                }
-              />
-            )}
-            <motion.div
-              whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
-              className={cn(
-                'relative z-10 flex flex-col items-center justify-center gap-0.5 px-2 py-1 transition-colors',
-                isMoreOpen || isAnyMoreActive ? 'text-foreground' : 'text-muted-foreground'
-              )}
+            {/* More slot */}
+            <button
+              type="button"
+              onClick={() => setIsMoreOpen((prev) => !prev)}
+              aria-expanded={isMoreOpen}
+              aria-label="More navigation routes"
+              className="relative flex items-center justify-center h-12 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              <MoreHorizontal className="w-5 h-5 shrink-0" />
-              <span className="text-[10.5px] font-semibold leading-none whitespace-nowrap">
-                More
-              </span>
-            </motion.div>
-          </button>
-        </div>
+              {(isMoreOpen || isAnyMoreActive) && (
+                <motion.div
+                  layoutId="liquid-drop"
+                  className="absolute inset-0 rounded-full bg-white/45 dark:bg-white/12 ring-1 ring-slate-900/15 dark:ring-white/45 shadow-sm"
+                  initial={false}
+                  transition={
+                    shouldReduceMotion
+                      ? { duration: 0.15 }
+                      : { type: 'spring', stiffness: 460, damping: 36, mass: 0.8 }
+                  }
+                />
+              )}
+              <motion.div
+                whileTap={shouldReduceMotion ? undefined : { scale: 0.94 }}
+                className={cn(
+                  'relative z-10 flex flex-col items-center justify-center gap-0.5 px-2 py-1 transition-colors',
+                  isMoreOpen || isAnyMoreActive ? 'text-foreground' : 'text-muted-foreground'
+                )}
+              >
+                <MoreHorizontal className="w-5 h-5 shrink-0" />
+                <span className="text-[10.5px] font-semibold leading-none whitespace-nowrap">
+                  More
+                </span>
+              </motion.div>
+            </button>
+          </div>
+        </LayoutGroup>
       </motion.nav>
 
       {/* Glass Bottom Sheet for "More" routes */}
