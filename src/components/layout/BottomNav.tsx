@@ -286,7 +286,7 @@ export default function BottomNav() {
                     <motion.div
                       layoutId="liquid-drop"
                       style={{ borderRadius: 9999 }}
-                      className="absolute inset-0 rounded-full bg-white/15 dark:bg-white/10 ring-1 ring-slate-900/25 dark:ring-white/45 shadow-sm"
+                      className="absolute inset-0 rounded-full bg-white/55 dark:bg-white/12 ring-1 ring-slate-900/25 dark:ring-white/45 shadow-sm"
                       initial={false}
                       transition={
                         shouldReduceMotion
@@ -323,7 +323,7 @@ export default function BottomNav() {
                 <motion.div
                   layoutId="liquid-drop"
                   style={{ borderRadius: 9999 }}
-                  className="absolute inset-0 rounded-full bg-white/15 dark:bg-white/10 ring-1 ring-slate-900/25 dark:ring-white/45 shadow-sm"
+                  className="absolute inset-0 rounded-full bg-white/55 dark:bg-white/12 ring-1 ring-slate-900/25 dark:ring-white/45 shadow-sm"
                   initial={false}
                   transition={
                     shouldReduceMotion
